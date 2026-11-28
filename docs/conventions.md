@@ -1,6 +1,6 @@
 # Conventions
 
-Status: approved on 15 November 2026, after the Mulder and Calzone spike (`docs/notes/mulder.md`); revision 6 of 28 November 2026. Revision 2 (16 November): equivalent-opacity weights depend on energy, a soil is a mixture of skeleton and water. Revision 3 (16 November, after the review): decay along the air path, numbers quoted for two detector thresholds, the site-altitude reference from 0.1.1. Revision 4 (16 November, roadmap 0.1-05): a flux table holds the open-sky flux on a grid of energy and elevation and takes the opacity through the range of its reference material. Revision 5 (27 November, after roadmap tasks 0.1-07 to 0.1-10b): the axes of a scene, the tilt of a detector, the two sides of a film in a track density, the solid angle of the part of a bin in the acceptance, lines of sight through an edge of a mesh, the weights of the equivalent opacity between the threshold and the energy above the path, the air the solid bodies displace, the comparison with Mulder in every run, bins without a flux marked on request, the variables of the expected map. Revision 6 (28 November, roadmap 0.1-15): what a `TrackSet` holds and its two frames, the scan-frame transform by axes and the sign of the slopes when the scan looks from the other side, a track on the edge of a bin or on the acceptance circle, tracks left out and counted. Every module follows these rules; a change here is a breaking change, is made on purpose in a commit of its own and is recorded in `CHANGELOG.md`.
+Status: approved on 15 November 2026, after the Mulder and Calzone spike (`docs/notes/mulder.md`); revision 7 of 28 November 2026. Revision 2 (16 November): equivalent-opacity weights depend on energy, a soil is a mixture of skeleton and water. Revision 3 (16 November, after the review): decay along the air path, numbers quoted for two detector thresholds, the site-altitude reference from 0.1.1. Revision 4 (16 November, roadmap 0.1-05): a flux table holds the open-sky flux on a grid of energy and elevation and takes the opacity through the range of its reference material. Revision 5 (27 November, after roadmap tasks 0.1-07 to 0.1-10b): the axes of a scene, the tilt of a detector, the two sides of a film in a track density, the solid angle of the part of a bin in the acceptance, lines of sight through an edge of a mesh, the weights of the equivalent opacity between the threshold and the energy above the path, the air the solid bodies displace, the comparison with Mulder in every run, bins without a flux marked on request, the variables of the expected map. Revision 6 (28 November, roadmap 0.1-15): what a `TrackSet` holds and its two frames, the scan-frame transform by axes and the sign of the slopes when the scan looks from the other side, a track on the edge of a bin or on the acceptance circle, tracks left out and counted. Revision 7 (28 November, roadmap 0.1-11): no default threshold for a detector, the configuration hash, what a run folder holds. Every module follows these rules; a change here is a breaking change, is made on purpose in a commit of its own and is recorded in `CHANGELOG.md`.
 
 ## Backends and units
 
@@ -85,7 +85,7 @@ An anomaly is a body that scales the density of its host by (1 + `drho_rel`): �
 
 **Energy** is the kinetic energy K of the muon at the detector, in GeV.
 
-**Detector energy response.** Each detector has an efficiency ε(K); the default is a threshold `k_min_gev = 1.0`. The response of an emulsion stack depends on the track selection of the scanning laboratory and is not known yet; until it is, numbers are quoted for thresholds of 0.2 and 1 GeV (`docs/numbers.md`); with a sea-level reference the lower one holds only under soil, where no cut-off is left. Counts in a bin are the exposure times the efficiency times the projected area times the integral over the bin and over K of ε(K) φ(K, direction). Momentum, where needed (scattering), is p = sqrt(K² + 2 K m_μ).
+**Detector energy response.** Each detector has an efficiency ε(K); it is always given, there is no default threshold, and a run names the thresholds it is computed for. The response of an emulsion stack depends on the track selection of the scanning laboratory and is not known yet; until it is, numbers are quoted for thresholds of 0.2 and 1 GeV (`docs/numbers.md`); with a sea-level reference the lower one holds only under soil, where no cut-off is left. Counts in a bin are the exposure times the efficiency times the projected area times the integral over the bin and over K of ε(K) φ(K, direction). Momentum, where needed (scattering), is p = sqrt(K² + 2 K m_μ).
 
 **Reference flux and the altitude cut-off.** The reference flux is the open-sky flux at the site, from which Mulder transports muons to the detector through the scene. Two kinds are supported:
 
@@ -130,7 +130,7 @@ Every run checks where it stands and writes it to the run report. Outside the do
 | `zenith_deg`, `azimuth_deg` | detector, ty, tx | bin centre in ENU on the side of the detector normal; a zenith angle above 90° means that the centre looks below the horizon; the azimuth of a vertical centre is 0 |
 | `exposure_days` | detector | length of the exposure |
 
-Attributes carry the package and backend versions, the configuration hash, creation time, exposure, and the deviation of the fast path from the direct one; also the site, the stations with their energy responses, the hypotheses, and the seed and the size of the sample of the comparison.
+Attributes carry the package and backend versions, the configuration hash, creation time, exposure, and the deviation of the fast path from the direct one; also the site, the stations with their energy responses, the hypotheses, and the seed and the size of the sample of the comparison, and for every detector the number of lines of sight moved off an edge of a mesh. The configuration hash is the SHA-256 of the resolved configuration written as canonical JSON — keys sorted, no spaces, UTF-8; a map computed from Python without a configuration has none.
 
 ## Tracks
 
@@ -138,7 +138,7 @@ Attributes carry the package and backend versions, the configuration hash, creat
 
 ## Randomness
 
-Every stochastic function takes a `numpy.random.Generator`; Mulder discrete runs take an explicit seed. Seeds are part of the configuration and are written to the run folder.
+Every stochastic function takes a `numpy.random.Generator`; Mulder discrete runs take an explicit seed. Seeds are part of the configuration and are written to the run folder. A run folder holds the input files as given, the resolved configuration in one file and the hashes of the input files.
 
 ## Legacy mode
 
