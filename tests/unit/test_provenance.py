@@ -7,6 +7,7 @@ in a new interpreter.
 
 import json
 import os
+import pathlib
 import re
 import subprocess
 import sys
@@ -140,8 +141,6 @@ def test_the_resolved_configuration_makes_the_same_maps(planned, flux_cache, mon
 
 def test_a_private_configuration(small_run, flux_cache, monkeypatch, tmp_path):
     """`# PRIVATE-SITE` in a file: the resolved configuration and the report start with it."""
-    import pathlib
-
     monkeypatch.setenv("MUOSCENE_CACHE", flux_cache)
     path = small_run(run="# PRIVATE-SITE\n" + RUN.replace("check_directions: 8", "check_directions: 0"))
     lines = []
@@ -167,11 +166,37 @@ def test_a_refused_run_leaves_no_folder(small_run, flux_cache, monkeypatch, tmp_
     assert not (tmp_path / "runs").exists()
 
 
-def test_files_of_a_configuration_outside_its_folder():
-    assert provenance._inside("site.yaml").as_posix() == "site.yaml"
-    assert provenance._inside("common/site.yaml").as_posix() == "common/site.yaml"
-    assert provenance._inside("../shared/site.yaml").as_posix() == "up/shared/site.yaml"
-    assert provenance._inside("/srv/site.yaml").as_posix() == "outside/srv/site.yaml"
+@pytest.mark.parametrize(
+    ("flavour", "shown", "inside"),
+    [
+        (pathlib.PurePosixPath, "site.yaml", "site.yaml"),
+        (pathlib.PurePosixPath, "common/site.yaml", "common/site.yaml"),
+        (pathlib.PurePosixPath, "../shared/site.yaml", "up/shared/site.yaml"),
+        (pathlib.PurePosixPath, "/srv/site.yaml", "outside/srv/site.yaml"),
+        (pathlib.PurePosixPath, "/srv/../site.yaml", "outside/srv/up/site.yaml"),
+        (pathlib.PureWindowsPath, "site.yaml", "site.yaml"),
+        (pathlib.PureWindowsPath, "common\\site.yaml", "common/site.yaml"),
+        (pathlib.PureWindowsPath, "..\\shared\\site.yaml", "up/shared/site.yaml"),
+        (pathlib.PureWindowsPath, "D:\\work\\site.yaml", "outside/D/work/site.yaml"),
+        (pathlib.PureWindowsPath, "/srv/site.yaml", "outside/srv/site.yaml"),  # a root and no drive
+        (pathlib.PureWindowsPath, "D:site.yaml", "outside/D/site.yaml"),  # a drive and no root
+        (pathlib.PureWindowsPath, "\\\\server\\share\\site.yaml", "outside/servershare/site.yaml"),
+    ],
+)
+def test_files_of_a_configuration_outside_its_folder(flavour, shown, inside):
+    """A file outside the folder of a configuration is kept under `outside/` or `up/`, never out of
+    `config/` — as a path of this system and as one of the other: on Windows a path with a root and
+    no drive is not absolute, and joined to a folder it would replace it (the CI of 29 November 2026)."""
+    got = provenance._inside(shown, flavour)
+    assert got.as_posix() == inside
+    assert not got.is_absolute() and not got.anchor and ".." not in got.parts
+
+
+def test_a_file_outside_is_written_inside_the_run_folder():
+    """With the paths of this system: the default flavour is the one `write_inputs` uses."""
+    outside = str(pathlib.Path("/srv/site.yaml").absolute())
+    assert provenance._inside(outside).parts[0] == "outside"
+    assert provenance._inside("site.yaml") == pathlib.Path("site.yaml")
 
 
 def test_the_command(small_run, flux_cache, tmp_path, capsys, monkeypatch):

@@ -107,12 +107,20 @@ def write_inputs(folder: pathlib.Path, loaded) -> list[pathlib.Path]:
     return out
 
 
-def _inside(shown: str) -> pathlib.Path:
-    """The path of a file of a configuration inside `config/`: as shown, with no way out of it."""
-    path = pathlib.PurePath(shown)
-    if path.is_absolute():
-        return pathlib.Path("outside", *path.parts[1:])
-    return pathlib.Path(*("up" if part == ".." else part for part in path.parts))
+def _inside(shown: str, flavour=pathlib.PurePath) -> pathlib.Path:
+    """The path of a file of a configuration inside `config/`: as shown, with no way out of it.
+
+    A file shown by a path with a drive or a root — one outside the folder of the configuration —
+    goes under `outside/`, the letter of its drive first where it has one: on Windows `/srv/x.yaml`
+    has a root and no drive and is not "absolute", and joined to a folder it would replace it.
+    `flavour` is the kind of path `shown` is read as, that of this system by default.
+    """
+    path = flavour(shown)
+    parts = ["up" if part == ".." else part for part in path.parts]
+    if path.anchor:
+        drive = "".join(c for c in path.drive if c.isalnum())
+        return pathlib.Path("outside", *([drive] if drive else []), *parts[1:])
+    return pathlib.Path(*parts)
 
 
 def sha256(path) -> str:
