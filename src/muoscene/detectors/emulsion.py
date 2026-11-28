@@ -98,6 +98,18 @@ class EmulsionStack(Detector):
     response: EnergyResponse
     efficiency: float
 
+    @classmethod
+    def from_config(cls, config, response: EnergyResponse) -> EmulsionStack:
+        """The stack of a detector type of a configuration (`muoscene.config.schema.Emulsion`) with
+        the energy response of a run: the threshold is a property of the run, not of the type."""
+        return cls(
+            area_cm2=config.area_cm2,
+            n_films=config.n_films,
+            tan_max=config.tan_max,
+            response=response,
+            efficiency=config.efficiency,
+        )
+
     def __post_init__(self) -> None:
         area = _number(self.area_cm2, "area_cm2")
         if not area > 0:

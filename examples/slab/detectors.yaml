@@ -1,0 +1,13 @@
+# The detectors, one line each: horizontal films in the ground, no cavity around them.
+#   x_m, y_m, z_m   east, north and up from the origin of the site, m; z_m = -2.0 is 2 m under the surface
+#   azimuth_deg     of the normal of the film, from true north, clockwise
+#   tilt_deg        of the normal from the vertical: 0 is a horizontal film
+#   exposure_days   length of the exposure (or exposure_start and exposure_end, dates)
+
+detector_types:
+  film: {kind: emulsion, area_cm2: 120.0, n_films: 6, tan_max: 1.0, efficiency: 0.9}
+
+detectors:
+  - {name: 0.5 m, type: film, x_m: -10.0, y_m: 0.0, z_m: -0.5, azimuth_deg: 0.0, tilt_deg: 0.0, exposure_days: 60}
+  - {name: 2 m, type: film, x_m: 0.0, y_m: 0.0, z_m: -2.0, azimuth_deg: 0.0, tilt_deg: 0.0, exposure_days: 60}
+  - {name: 20 m, type: film, x_m: 10.0, y_m: 0.0, z_m: -20.0, azimuth_deg: 0.0, tilt_deg: 0.0, exposure_days: 60}

@@ -1,0 +1,22 @@
+# The detectors, one line each. To move a detector, change its line; to put it on pins instead of
+# a niche, change "niche" to "wall".
+#   bank           left or right
+#   along_m        along the canyon, m, positive towards scene_azimuth_deg; the piers stand at 0
+#   depth_m        below the edge of the brow of that bank, m
+#   mount          niche: a niche is cut into the wall there; wall: on pins, standoff_m in front of it
+#   azimuth_deg    of the normal of the film, from true north, clockwise: 300 points into the left
+#                  massif (and from the right wall across the canyon), 120 into the right massif
+#   tilt_deg       of the normal from the vertical: 0 is a horizontal film; up to 30 is computed in full
+#   exposure_days  length of the exposure (or exposure_start and exposure_end, dates)
+# A detector may also be given by x_m, y_m, z_m in ENU (east, north, up from the site), as on a brow.
+
+detector_types:
+  film: {kind: emulsion, area_cm2: 120.0, n_films: 6, tan_max: 1.0, efficiency: 0.9}  # every detector
+
+detectors:
+  - {name: L12n, type: film, bank: left, along_m: -1.0, depth_m: 12.0, mount: niche, azimuth_deg: 300.0, tilt_deg: 20.0, exposure_days: 60}
+  - {name: L12w, type: film, bank: left, along_m: 1.0, depth_m: 12.0, mount: wall, azimuth_deg: 300.0, tilt_deg: 20.0, exposure_days: 60}
+  - {name: L22n, type: film, bank: left, along_m: -1.0, depth_m: 22.0, mount: niche, azimuth_deg: 300.0, tilt_deg: 0.0, exposure_days: 60}
+  - {name: L22w, type: film, bank: left, along_m: 1.0, depth_m: 22.0, mount: wall, azimuth_deg: 300.0, tilt_deg: 0.0, exposure_days: 60}
+  - {name: R12, type: film, bank: right, along_m: 0.0, depth_m: 12.0, mount: niche, azimuth_deg: 120.0, tilt_deg: 20.0, exposure_days: 60}
+  - {name: R22, type: film, bank: right, along_m: 0.0, depth_m: 22.0, mount: wall, azimuth_deg: 300.0, tilt_deg: 30.0, exposure_days: 90}

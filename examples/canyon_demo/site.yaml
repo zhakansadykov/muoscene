@@ -1,0 +1,51 @@
+# Where the canyon is, and what is in it. Sizes in metres, densities in g/cm3.
+#
+# Axes of the scene: x across the canyon from the left wall (x = 0) to the right one, y along it,
+# z up from the edge of the left brow. "Left" and "right" as seen looking towards scene_azimuth_deg.
+
+site:
+  latitude_deg: 43.35
+  longitude_deg: 79.08
+  altitude_m: 1150.0        # of the edge of the left brow, above sea level
+  scene_azimuth_deg: 30.0   # the canyon runs towards this azimuth from true north: +y of the scene
+
+scene:
+  kind: canyon
+  floor_z_m: -40.0          # floor of the canyon
+  width_m: 30.0             # between the two vertical walls
+  behind_m: 300.0           # the model goes this far behind each wall,
+  half_length_m: 300.0      # this far along the canyon either way,
+  z_bottom_m: -150.0        # and down to here
+  niche_m: [0.5, 0.3, 0.3]  # a niche: depth into the wall, width, height
+  standoff_m: 0.15          # a detector on pins (mount: wall): its centre this far in front of the wall
+  brows:                    # the edge is the top of the wall; the surface rises by rise_m over rise_over_m, then is level
+    left: {edge_z_m: 0.0, rise_m: 0.0, rise_over_m: 0.0}
+    right: {edge_z_m: 5.0, rise_m: 1.5, rise_over_m: 8.0}
+  soil: {kind: loam, dry_density_g_cm3: 1.60, water_content_percent: 15.0}  # from the surface down to layer 1
+  layers:                   # loam of the same water content, denser with depth, each down to the next
+    - {name: layer 1, z_top_m: -8.0, material: {kind: loam, dry_density_g_cm3: 1.70, water_content_percent: 15.0}}
+    - {name: layer 2, z_top_m: -18.0, material: {kind: loam, dry_density_g_cm3: 1.80, water_content_percent: 15.0}}
+  piers:                    # a pile cap level with the surface and piles under it
+    - name: left pier
+      bank: left
+      along_m: 0.0          # axis of the pier along the canyon
+      distance_m: 8.0       # from the wall to the near face of the cap
+      cap_m: [6.0, 6.0, 1.5]  # across the canyon, along it, thickness
+      piles: [3, 3]
+      pile_diameter_m: 0.8
+      pile_length_m: 8.0
+      pile_pitch_m: 2.2
+      material: {kind: concrete}  # 2.30 g/cm3
+    - name: right pier
+      bank: right
+      along_m: 0.0
+      distance_m: 9.0
+      cap_m: [6.0, 6.0, 2.0]
+      piles: [3, 3]
+      pile_diameter_m: 1.0
+      pile_length_m: 10.0
+      pile_pitch_m: 2.0
+      material: {kind: concrete}
+  anomalies:                # spheres; drho_rel is the relative change of density in the scene as built: -1 a void
+    - {name: void, bank: left, along_m: 0.0, behind_m: 6.0, depth_m: 6.0, diameter_m: 2.0, drho_rel: -1.0}
+    - {name: decompaction, bank: right, along_m: 0.0, behind_m: 6.0, depth_m: 5.0, diameter_m: 3.0, drho_rel: -0.2}

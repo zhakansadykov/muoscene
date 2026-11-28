@@ -7,10 +7,12 @@ Three horizontal films under 0.5, 2 and 20 m of flat ground at 1150 m: loam with
 With muoscene installed (until the installation page of roadmap 0.1-14: `pip install -e .` in the repository), from this folder:
 
 ```bash
+muoscene check run.yaml
+muoscene plan run.yaml
 python run.py
 ```
 
-The first run builds three flux tables and compiles the physics tables of Mulder, up to a minute; later runs take a few seconds. It ends with `checks passed: 4 of 4` and the exit code 0; a check that fails is marked `FAILED` and the exit code is 1.
+The scene is in `site.yaml`, the detectors in `detectors.yaml` and what is computed in `run.yaml`, which includes the other two. `muoscene check` reads them and says what it has read — where every detector is, where it looks — in a second, without computing a flux. `muoscene plan` computes the maps and writes them, their figures and a report into a run folder under `runs/` in the current folder (`docs/notes/configuration.md`). `python run.py` computes the same maps and prints what this example is for; it writes no file. The first run builds three flux tables and compiles the physics tables of Mulder, up to a minute; later runs take a few seconds. `python run.py` ends with `checks passed: 4 of 4` and the exit code 0; a check that fails is marked `FAILED` and the exit code is 1. Where the command `muoscene` is not found, as often on Windows, `python -m muoscene` does the same.
 
 ## What it checks
 
@@ -23,8 +25,8 @@ Above 1 GeV the vertical flux is 64.43, 52.72 and 10.85 muons m⁻² s⁻¹ sr�
 
 ## Change it
 
-`SOIL`, `GROUND` and `DETECTORS` at the top of `run.py`: the soil, the size of the ground, and the name, position (ENU, m), depth and exposure of every film. A film stays inside the ground; at 45° from it a line runs as far sideways as the film is deep, so the ground must reach further than that.
+`site.yaml`: the soil and the size of the ground; `detectors.yaml`: one line per film — its name, its position in ENU (m; `z_m` is minus its depth), the azimuth and tilt of its normal, its exposure. A film stays inside the ground; at 45° from it a line runs as far sideways as the film is deep, so the ground must reach further than that. Every field and its unit: `docs/configuration.md`.
 
 ## Figures
 
-The run also writes six sheets into `figures/` under the folder it is run from (`FIGURES` at the top of `run.py`; `None` writes none), `slab_<depth>_<threshold>GeV.png`: for each film above 1 and 0.2 GeV the expected tracks per bin, the opacity and the transmission, on the slopes of the film seen from the sky (north up, east to the right). The opacity grows away from the centre as 1 / cos θ; the transmission is the share of the open-sky tracks that cross the slab. Above 0.2 GeV the transmission has no number: the open sky has none there. What the figures show and why — `docs/notes/figures.md`.
+`muoscene plan` writes six sheets into the folder `figures` of the run folder, `slab_<depth>_<threshold>GeV.png`, and the flux of each of the three tables against the zenith angle, `slab_flux_<altitude>m.png`. A sheet holds, for each film above 1 and 0.2 GeV the expected tracks per bin, the opacity and the transmission, on the slopes of the film seen from the sky (north up, east to the right). The opacity grows away from the centre as 1 / cos θ; the transmission is the share of the open-sky tracks that cross the slab. Above 0.2 GeV the transmission has no number: the open sky has none there. What the figures show and why — `docs/notes/figures.md`.

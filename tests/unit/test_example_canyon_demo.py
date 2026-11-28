@@ -15,12 +15,14 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 
 import numpy as np
 import pytest
 
+from muoscene.config.loader import ConfigError
 from muoscene.model import expected_counts
 from muoscene.transport import DEFINED, NOT_ACCEPTED
 
@@ -150,7 +152,7 @@ def test_every_run_checks_itself_against_mulder(result):
         for name in NAMES:
             assert checks[name]["compared"] and checks[name]["n_directions"] == 80
             assert checks[name]["max"] < limit, (threshold, name, checks[name]["max"])
-        assert result.maps[threshold].attrs["check_seed"] == EXAMPLE.SEED
+        assert result.maps[threshold].attrs["check_seed"] == result.setup.seed == 10
 
 
 def test_the_report(result):
@@ -162,39 +164,80 @@ def test_the_report(result):
     assert any(line.strip().startswith("R12") and "not seen" in line for line in lines)
 
 
+def copy_with_lines(tmp_path, *lines):
+    """The example copied into a folder of `tmp_path` with these lines of `detectors.yaml`."""
+    folder = tmp_path / "canyon demo"
+    shutil.copytree(PATH.parent, folder, ignore=shutil.ignore_patterns("__pycache__", "figures", "runs"))
+    path = folder / "detectors.yaml"
+    text = path.read_text(encoding="utf-8")
+    head = text[: text.index("\ndetectors:\n") + len("\ndetectors:\n")]
+    path.write_text(head + "".join(f"  - {line}\n" for line in lines), encoding="utf-8")
+    return folder / "run.yaml"
+
+
+ROW = (
+    "{name: A, type: film, bank: %s, along_m: %s, depth_m: %s, mount: %s,"
+    " azimuth_deg: 300.0, tilt_deg: 0.0%s}"
+)
+
+
 @pytest.mark.parametrize(
     ("line", "message"),
     [
-        (("A", "middle", 0.0, 12.0, "niche", 300.0, 0.0, 60), "detector A: bank is 'left' or 'right'"),
-        (("A", "left", 0.0, 12.0, "pins", 300.0, 0.0, 60), "detector A: mount is 'niche' or 'wall'"),
-        (("A", "left", 0.0, 45.0, "wall", 300.0, 0.0, 60), "detector A: .*not on the left wall"),
-        (("A", "left", 299.9, 12.0, "niche", 300.0, 0.0, 60), "detector A: .*outside the model"),
-        (("A", "left", 0.0, 12.0, "niche", 300.0, 0.0, 0), "detector A: exposure_days must be positive"),
-        (("A", "left", 0.0, 12.0, "niche", 300.0, 0.0), "line 1 of DETECTORS: 8 values are needed"),
+        (
+            ROW % ("middle", 0.0, 12.0, "niche", ", exposure_days: 60"),
+            r'field "bank": "middle"\n  must be one of',
+        ),
+        (
+            ROW % ("left", 0.0, 12.0, "pins", ", exposure_days: 60"),
+            r'field "mount": "pins"\n  must be one of',
+        ),
+        (
+            ROW % ("left", 0.0, 45.0, "wall", ", exposure_days: 60"),
+            r'field "depth_m": 45.0\n  .*not on the left wall',
+        ),
+        (
+            ROW % ("left", 299.9, 12.0, "niche", ", exposure_days: 60"),
+            r'field "along_m": 299.9\n  .*outside the model',
+        ),
+        (
+            ROW % ("left", 0.0, 12.0, "niche", ", exposure_days: 0"),
+            r'field "exposure_days": 0\n  must be greater than 0',
+        ),
+        (
+            ROW % ("left", 0.0, 12.0, "niche", ""),
+            r"detectors\[0\] \(A\):\n  how long it was exposed: give exposure_days",
+        ),
     ],
 )
-def test_a_wrong_line_is_refused_without_a_traceback(line, message, capsys):
-    assert EXAMPLE.main([line]) == 2
+def test_a_wrong_line_is_refused_without_a_traceback(line, message, tmp_path, capsys):
+    """A wrong line of `detectors.yaml` (a copy of the example): the file, the line, the detector and the
+    field, the value and what is wrong, and the exit code 2."""
+    assert EXAMPLE.main(copy_with_lines(tmp_path, line)) == 2
     error = capsys.readouterr().err
-    assert error.startswith("canyon_demo: ") and "Traceback" not in error
-    assert re.search(message, error), error
+    assert error.startswith("error in detectors.yaml, line ") and "Traceback" not in error
+    assert "detectors[0] (A)" in error and re.search(message, error), error
 
 
 def test_a_film_tilted_too_far_is_named(monkeypatch, tmp_path):
     """Tilted by 50 degrees into the massif the lines of a film reach the far end of the model.
 
-    The refusal of the scan names the detector, the second of two, and says what to change; no
-    line is given to Mulder (`check_directions=0`).
+    The refusal names the detector, the second of two, and says what to change; nothing is given to
+    Mulder: the lines are refused when they are traced, before any flux table.
     """
     monkeypatch.setenv("MUOSCENE_CACHE", str(tmp_path))
     rows = [
-        ("ok", "left", 0.0, 22.0, "wall", 300.0, 0.0, 60),
-        ("B", "left", 5.0, 22.0, "wall", 300.0, 50.0, 60),
+        "{name: ok, type: film, bank: left, along_m: 0.0, depth_m: 22.0, mount: wall, azimuth_deg: 300.0,"
+        " tilt_deg: 0.0, exposure_days: 60}",
+        "{name: B, type: film, bank: left, along_m: 5.0, depth_m: 22.0, mount: wall, azimuth_deg: 300.0,"
+        " tilt_deg: 50.0, exposure_days: 60}",
     ]
     with pytest.raises(
-        EXAMPLE.InputError, match=r"^detector B: .*cross a limit of the model.*lower tilt_deg"
+        ConfigError,
+        match=r"(?s)detectors\[1\] \(B\), field \"tilt_deg\": 50.0\n.*cross a limit of the model"
+        r".*lower tilt_deg",
     ):
-        EXAMPLE.run(rows, check_directions=0)
+        EXAMPLE.run(copy_with_lines(tmp_path, *rows), check_directions=0)
 
 
 @pytest.mark.validation

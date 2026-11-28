@@ -8,6 +8,7 @@ nav:
   - Headline numbers: numbers.md
   - Preliminary calculation: legacy.md
   - File formats: formats.md
+  - Configuration: configuration.md
   - Mulder and Calzone spike: notes/mulder.md
   - Materials: notes/materials.md
   - Flux tables: notes/flux.md
@@ -16,3 +17,4 @@ nav:
   - Forward model: notes/forward.md
   - Figures: notes/figures.md
   - Tracks: notes/tracks.md
+  - Configuration and commands: notes/configuration.md

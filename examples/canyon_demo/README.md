@@ -43,21 +43,26 @@ A niche is 0.5 m deep into the wall, 0.3 m wide and 0.3 m high; the film lies in
 With muoscene installed (until the installation page of roadmap 0.1-14: `pip install -e .` in the repository), from this folder:
 
 ```bash
+muoscene check run.yaml
+muoscene plan run.yaml
 python run.py
 ```
 
-The first run builds four flux tables and compiles the physics tables of Mulder, a minute or two; later runs take a few seconds. Nothing is written except the cache of the tables, in the cache folder of the user. The script refers to nothing outside its own file: copy the folder anywhere and run it there.
+The scene is in `site.yaml`, the detectors in `detectors.yaml` and what is computed in `run.yaml`, which includes the other two. `muoscene check` reads them and says what it has read — where every detector is, where it looks — in a second, without computing a flux. `muoscene plan` computes the maps and writes them, their figures and a report into a run folder under `runs/` in the current folder (`docs/notes/configuration.md`). `python run.py` computes the same maps and prints what this example is for; it writes no file. The first run builds four flux tables and compiles the physics tables of Mulder, a minute or two; later runs take a few seconds. The folder refers to nothing outside itself: copy it anywhere and run it there. Where the command `muoscene` is not found, as often on Windows, `python -m muoscene` does the same.
 
 ## Change it
 
-Everything is at the top of `run.py`; nothing under the line "nothing to edit below" needs changing.
-
-- **Move a detector:** change its line in `DETECTORS` — the bank, the distance along the canyon, the depth below the edge of the brow. Its niche moves with it.
-- **Pins instead of a niche:** change `"niche"` to `"wall"` in its line.
+- **Move a detector:** change its line in `detectors.yaml` — the bank, the distance along the canyon, the depth below the edge of the brow. Its niche moves with it.
+- **Pins instead of a niche:** change `niche` to `wall` in its line.
 - **Turn it:** the azimuth of the normal is from true north, clockwise: 300 points into the left massif, and from the right wall across the canyon; 120 into the right massif. A tilt up to 30° is computed in full. Tilted 40° into the massif, 154 bins look below 14.5° of elevation, where the flux table ends, and have no number; from 44° the program refuses the detector, because its lowest lines run along the wall out of the model.
-- **Other anomalies or densities:** `ANOMALIES` and `HYPOTHESES`; sizes of the canyon, the brows, the layers and the piers in `CANYON`, `BROWS`, `LAYERS` and `PIERS`.
+- **Other anomalies or densities:** `anomalies` in `site.yaml` and `hypotheses` in `run.yaml`; the sizes of the canyon, the brows, the layers and the piers in `site.yaml`.
 
-A wrong line is refused with one line that names the detector, for example `canyon_demo: detector L12w: mount is 'niche' or 'wall', not 'pins'`, and the exit code 2.
+Every field and its unit: `docs/configuration.md`. A wrong line is refused with a message that names the file, the line, the detector and the field, and the exit code 2:
+
+```
+error in detectors.yaml, line 18, detectors[1] (L12w), field "mount": "pins"
+  must be one of: 'niche' or 'wall'
+```
 
 ## What the numbers mean
 
@@ -69,7 +74,7 @@ First the detectors as the program read them: their place in ENU (x east, y nort
 - **anomaly against none:** how many tracks the void or the decompaction adds, in how many bins the counts change by more than 1 %, and the largest change with the direction of its bin. Whether that is enough to be seen in data is significance, roadmap 0.1-09.
 - **niche against wall:** the two films of a pair side by side: their tracks, what the anomaly adds, their bins with a number and their open-sky bins.
 
-Above 1 GeV (`python run.py`; the counts are checked by `tests/unit/test_example_canyon_demo.py`):
+Above 1 GeV (`python run.py` prints them; the counts are checked by `tests/unit/test_example_canyon_demo.py`):
 
 | Detector | Tracks | Void | Decompaction | Largest change in a bin |
 |---|---|---|---|---|
@@ -88,4 +93,4 @@ Scattering of muons (version 0.3), the measured energy response of the emulsion 
 
 ## Figures
 
-The run also writes a sheet for every detector above 1 and 0.2 GeV into `figures/` under the folder it is run from (`FIGURES` at the top of `run.py`; `None` writes none): `canyon_demo_<detector>_<threshold>GeV.png`, twelve files. A sheet holds the expected tracks per bin, the opacity and the transmission without the anomalies, and the ratios void / none and decompaction / none, where a bin that changes is red above one and blue below. Every map is drawn on the slopes of the detector seen from the sky; the letters N, E, S, W show where its lines of sight towards those directions leave its cone, the circle and the cross mark the zenith and its normal, dotted lines the zenith angle every 15° and a thick line the horizon. Grey bins are not accepted; hatched ones have no number, for the reason the legend gives. The sheet of L12n above 1 GeV is in `docs/img/canyon_demo_L12n_1GeV.png`; what the figures show and why — `docs/notes/figures.md`.
+`muoscene plan` writes a sheet for every detector above 1 and 0.2 GeV into the folder `figures` of the run folder, `canyon_demo_<detector>_<threshold>GeV.png`, twelve files, and the flux of each of the four tables against the zenith angle, `canyon_demo_flux_<altitude>m.png`. A sheet holds the expected tracks per bin, the opacity and the transmission without the anomalies, and the ratios void / none and decompaction / none, where a bin that changes is red above one and blue below. Every map is drawn on the slopes of the detector seen from the sky; the letters N, E, S, W show where its lines of sight towards those directions leave its cone, the circle and the cross mark the zenith and its normal, dotted lines the zenith angle every 15° and a thick line the horizon. Grey bins are not accepted; hatched ones have no number, for the reason the legend gives. The sheet of L12n above 1 GeV is in `docs/img/canyon_demo_L12n_1GeV.png`; what the figures show and why — `docs/notes/figures.md`.

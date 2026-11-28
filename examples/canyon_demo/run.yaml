@@ -1,0 +1,18 @@
+# canyon_demo: a synthetic canyon with a pier on each bank and detectors on its walls.
+# The sizes are invented and differ from any real site (README.md). Run it from this folder:
+#     muoscene check run.yaml
+#     muoscene plan run.yaml
+# The reference of every field: docs/configuration.md of muoscene.
+
+name: canyon_demo
+include: [site.yaml, detectors.yaml]
+
+thresholds_gev: [1.0, 0.2]  # kinetic energy a muon needs at the detector to leave a track; one map for each
+undefined: mask             # bins the reference flux has no number for: mask them, or refuse the run
+seed: 10                    # of the lines of sight on which the run checks itself against Mulder
+
+# What the maps are computed for: drho_rel of every anomaly of site.yaml; the first is the baseline.
+hypotheses:
+  - {name: none, drho_rel: {void: 0.0, decompaction: 0.0}}
+  - {name: void, drho_rel: {void: -1.0, decompaction: 0.0}}
+  - {name: decompaction, drho_rel: {void: 0.0, decompaction: -0.2}}

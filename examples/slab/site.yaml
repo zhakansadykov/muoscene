@@ -1,0 +1,17 @@
+# Where the scene is, and what is in it. Sizes in metres, densities in g/cm3.
+
+site:
+  latitude_deg: 43.35
+  longitude_deg: 79.08
+  altitude_m: 1150.0        # of the origin of the scene, above sea level
+
+scene:
+  kind: bodies
+  bodies:
+    - kind: ground          # flat, its surface at z = 0
+      name: ground
+      profile_xz_m: [[-200.0, 0.0], [200.0, 0.0]]
+      z_bottom_m: -60.0
+      y_min_m: -200.0
+      y_max_m: 200.0
+      material: {kind: loam, dry_density_g_cm3: 1.60, water_content_percent: 15.0}

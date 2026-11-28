@@ -34,14 +34,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-DEFAULT_TAN_MAX = 1.0
-"""Half-width of the default grid in the slopes: the cone of the preliminary calculation, 45 degrees."""
-DEFAULT_BIN_WIDTH = 0.05
-"""Bin width of the default grid in the slopes: 2.9 degrees on the axis, 40 × 40 bins (21 November 2026).
+from ..config.defaults import DEFAULT_BIN_WIDTH, DEFAULT_SUPERSAMPLE, DEFAULT_TAN_MAX
 
-Of these bins 1176 lie in the circle of the default `tan_max`, 148 are cut by it and 276 lie outside."""
-DEFAULT_SUPERSAMPLE = 4
-"""Sub-samples per side of a bin by default: 16 directions per bin (21 November 2026)."""
 GAP = 1e-12
 """Two points of a boundary closer than this, in the slopes, are one point."""
 
@@ -184,6 +178,17 @@ class DirectionGrid:
         self.tx_edges = _frozen(tx_edges, "tx_edges")
         self.ty_edges = _frozen(ty_edges, "ty_edges")
         self._solid_angle = None
+
+    @classmethod
+    def from_config(cls, config) -> DirectionGrid:
+        """The grid of a configuration: `square`, `equal_angle` or by its `edges`."""
+        if config.kind == "square":
+            return cls.square(config.tan_max, config.bin_width)
+        if config.kind == "equal_angle":
+            return cls.equal_angle(config.tan_max, config.n_bins)
+        if config.kind == "edges":
+            return cls(config.tx_edges, config.ty_edges)
+        raise ValueError(f"a grid is square, equal_angle or edges, not {config.kind!r}")
 
     @classmethod
     def square(cls, tan_max: float = DEFAULT_TAN_MAX, bin_width: float = DEFAULT_BIN_WIDTH) -> DirectionGrid:

@@ -46,19 +46,15 @@ EXAMPLE = load()
 
 PENCIL_CHILD = """
 import importlib.util, json, sys
-from muoscene import geometry as G
-from muoscene import materials as M
+from muoscene import pipeline
 from muoscene.detectors import Pose
 from muoscene.flux import EnergyResponse
-from muoscene.site import Site
 from muoscene.transport import energy_nodes
 spec = importlib.util.spec_from_file_location("slab_run", sys.argv[1])
 ex = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ex)
-site = Site(**ex.SITE)
-half, depth = ex.GROUND["half_size_m"], ex.GROUND["depth_m"]
-soil = M.loam(ex.SOIL["dry_density_g_cm3"], ex.SOIL["water_percent"])
-scene = site.scene([G.Ground("ground", [(-half, 0.0), (half, 0.0)], -depth, -half, half, soil)])
+built = pipeline.build(ex.CONFIG)
+site, scene = built.site, built.scene
 lines = ex.film(1.0).lines_of_sight(Pose((0.0, 0.0, -2.0)), ex.PENCIL).direction
 flux = site.differential_flux(scene, (0.0, 0.0, -2.0), lines, energy_nodes(EnergyResponse.threshold(1.0)))
 print(json.dumps(flux.tolist()))

@@ -33,8 +33,10 @@ An `ExpectedMap` is an `xarray.Dataset` with the dimensions `detector`, `hypothe
 - `opacity_gcm2` is the equivalent opacity of the matter; the table is entered with it less the
   air that matter displaces (`transport.table`).
 
-Not here: significance (roadmap 0.1-09), the configuration hash, the run folder and NetCDF
-(0.1-11), scattering and systematic variants (0.3).
+Not here: significance (roadmap 0.1-09); scattering and systematic variants (0.3). The
+configuration hash and the number of lines of sight moved off the edges of a mesh are added to
+the attributes by `muoscene.pipeline`, which has the configuration; the file of a map is
+`muoscene.io.maps` (roadmap 0.1-11).
 
 Units: counts are tracks, opacity g/cm², solid angles sr, angles degrees, exposure days.
 
@@ -55,6 +57,7 @@ import numpy as np
 import xarray as xr
 
 from .. import __version__
+from ..config.defaults import CHECK_DIRECTIONS
 from ..detectors import DEFAULT_SUPERSAMPLE, Detector, DirectionGrid, LinesOfSight, Pose
 from ..flux import LEGACY_RESPONSE, FluxTable, LegacyTable
 from ..geometry import PathTable, Scene
@@ -73,8 +76,6 @@ from ..transport.table import (
 )
 from .hypotheses import Hypothesis, HypothesisSet
 
-CHECK_DIRECTIONS = 256
-"""Lines of sight per detector on which a run compares the fast path with Mulder: 0.3 s on a Linux VM"""
 TABLE_ALTITUDE_M = 1.0
 """A flux table this close to the altitude of its detector is its own: the open sky moves by 0.02 % a metre"""
 SOLID = ("ground", "layer", "structure", "anomaly")
@@ -430,7 +431,7 @@ def expected_map(
         },
         attrs={
             "title": "muoscene expected map",
-            "conventions": "muoscene docs/conventions.md, revision 5",
+            "conventions": "muoscene docs/conventions.md, revision 7",
             "muoscene_version": __version__,
             "mulder_version": metadata.version("mulder"),
             "calzone_version": metadata.version("calzone"),

@@ -14,6 +14,7 @@ see `composition`.
 
 from __future__ import annotations
 
+from ..config import at
 from .composition import Material, Mixture, Soil
 
 WATER = Material.from_formula(
@@ -148,3 +149,34 @@ def loess(dry_density_g_cm3: float, water_content_percent: float) -> Soil:
 def sand(dry_density_g_cm3: float, water_content_percent: float) -> Soil:
     """Quartz sand."""
     return soil(SAND_SKELETON, dry_density_g_cm3, water_content_percent)
+
+
+SOILS = {"loam": loam, "loess": loess, "sand": sand}
+"""Soils by the name a configuration gives them."""
+
+
+def from_config(config) -> Material | Mixture | Soil:
+    """The material of a configuration (`muoscene.config.schema.Material`).
+
+    `kind` is `loam`, `loess` or `sand`, a soil that needs its dry density and water content, or
+    a name of `MATERIALS`, which takes neither. Anything else is refused with the names known.
+    """
+    soil_fields = {
+        "dry_density_g_cm3": config.dry_density_g_cm3,
+        "water_content_percent": config.water_content_percent,
+    }
+    if config.kind in SOILS:
+        missing = [name for name, value in soil_fields.items() if value is None]
+        if missing:
+            raise ValueError(f"a soil ({config.kind}) needs {' and '.join(missing)}")
+        return SOILS[config.kind](config.dry_density_g_cm3, config.water_content_percent)
+    if config.kind not in MATERIALS:
+        with at("kind"):
+            raise ValueError(
+                f"no material {config.kind!r}. Soils: {', '.join(SOILS)}."
+                f" Materials: {', '.join(sorted(MATERIALS))}"
+            )
+    given = [name for name, value in soil_fields.items() if value is not None]
+    if given:
+        raise ValueError(f"{' and '.join(given)} belong to a soil; {config.kind} is not a soil")
+    return MATERIALS[config.kind]

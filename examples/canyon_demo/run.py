@@ -1,131 +1,36 @@
 """canyon_demo — a synthetic canyon with a pier on each bank and detectors on its walls.
 
-Run from any folder:
+The scene is in `site.yaml`, the detectors in `detectors.yaml`, one line each, and what is
+computed in `run.yaml`. Run from this folder:
 
-    python run.py
+    muoscene plan run.yaml     the maps, their figures and a report, in a run folder
+    python run.py              the same maps, and what they say, printed
 
 For detector thresholds of 1 and 0.2 GeV it prints what every detector is expected to see in
 its exposure, how much the void and the decompaction zone change that, and how a detector in a
 niche compares with one on pins in front of the wall. The sizes of the scene are invented and
-differ from any real site (README.md). Change the parameters below; nothing under the line
-"nothing to edit below" needs changing. The first run builds flux tables and compiles the
-physics tables of Mulder, up to a minute or two; later runs take seconds. The figures — for
-each detector above each threshold the counts, opacity and transmission without the anomalies
-and how much each anomaly changes the counts — go to the folder `figures` under the folder the
-example is run from (FIGURES below; None writes none).
+differ from any real site (README.md). The first run builds flux tables and compiles the
+physics tables of Mulder, up to a minute or two; later runs take seconds. It writes no file;
+`muoscene plan run.yaml` writes the figures.
 """
 
 import json
 import math
 import pathlib
 import sys
-import time
 from dataclasses import dataclass
 
 import numpy as np
 
-from muoscene import geometry as G
-from muoscene import materials as M
-from muoscene.detectors import DirectionGrid, EmulsionStack, Pose
-from muoscene.flux import EnergyResponse, MulderTable
-from muoscene.model import Hypothesis, Station, expected_counts, expected_map
-from muoscene.site import Site
+from muoscene import pipeline
+from muoscene.config.loader import ConfigError
+from muoscene.model import expected_counts
 from muoscene.transport import BELOW_CUTOFF, DEFINED, LOW_ELEVATION, NOT_ACCEPTED, TOO_OPAQUE
-from muoscene.viz import maps as figure_maps
-from muoscene.viz import style
 
-# ------------------------------------------------------------------ parameters
-
-SITE = {"latitude_deg": 43.35, "longitude_deg": 79.08, "altitude_m": 1150.0}
-CANYON_AZIMUTH_DEG = 30.0  # the canyon runs towards this azimuth from true north: +y of the scene
-
-# Axes of the scene: x across the canyon from the left wall (x = 0) to the right one, y along it,
-# z up from the edge of the left brow. "Left" and "right" as seen looking towards CANYON_AZIMUTH_DEG.
-CANYON = {
-    "floor_z_m": -40.0,  # floor of the canyon
-    "width_m": 30.0,  # between the two vertical walls
-    "behind_m": 300.0,  # the model goes this far behind each wall,
-    "half_length_m": 300.0,  # this far along the canyon either way,
-    "z_bottom_m": -150.0,  # and down to here
-    "niche_m": (0.5, 0.3, 0.3),  # a niche: depth into the wall, width, height
-}
-BROWS = {  # the edge is the top of the wall; the surface rises by rise_m over rise_over_m, then is level
-    "left": {"edge_z_m": 0.0, "rise_m": 0.0, "rise_over_m": 0.0},
-    "right": {"edge_z_m": 5.0, "rise_m": 1.5, "rise_over_m": 8.0},
-}
-SOIL = {"dry_density_g_cm3": 1.60, "water_percent": 15.0}  # loam, from the surface down to layer 1
-LAYERS = [  # loam of the same water content, denser with depth, each down to the next
-    # name      top_z_m  dry_density_g_cm3  water_percent
-    ("layer 1", -8.0, 1.70, 15.0),
-    ("layer 2", -18.0, 1.80, 15.0),
-]
-PIERS = [  # a pile cap level with the surface and piles under it, of concrete of 2.30 g/cm3
-    {
-        "name": "left pier",
-        "bank": "left",
-        "along_m": 0.0,  # axis of the pier along the canyon
-        "distance_m": 8.0,  # from the wall to the near face of the cap
-        "cap_m": (6.0, 6.0, 1.5),  # across the canyon, along it, thickness
-        "piles": (3, 3),
-        "pile_diameter_m": 0.8,
-        "pile_length_m": 8.0,
-        "pile_pitch_m": 2.2,
-    },
-    {
-        "name": "right pier",
-        "bank": "right",
-        "along_m": 0.0,
-        "distance_m": 9.0,
-        "cap_m": (6.0, 6.0, 2.0),
-        "piles": (3, 3),
-        "pile_diameter_m": 1.0,
-        "pile_length_m": 10.0,
-        "pile_pitch_m": 2.0,
-    },
-]
-ANOMALIES = [  # spheres; drho_rel is the relative change of density in the scene as built: -1 a void
-    # name          bank     along_m  behind_m  depth_m  diameter_m  drho_rel
-    ("void", "left", 0.0, 6.0, 6.0, 2.0, -1.0),
-    ("decompaction", "right", 0.0, 6.0, 5.0, 3.0, -0.2),
-]
-HYPOTHESES = {  # what the maps are computed for: drho_rel of every anomaly; the first is the baseline
-    "none": {"void": 0.0, "decompaction": 0.0},
-    "void": {"void": -1.0, "decompaction": 0.0},
-    "decompaction": {"void": 0.0, "decompaction": -0.2},
-}
-
-# Detectors, one line each. To move a detector, change its line; to put it on pins instead of a
-# niche, change "niche" to "wall".
-#   bank           "left" or "right"
-#   along_m        along the canyon, m, positive towards CANYON_AZIMUTH_DEG; the piers stand at 0
-#   depth_m        below the edge of the brow of that bank, m
-#   mount          "niche": a niche is cut into the wall there; "wall": on pins, STANDOFF_M in front of it
-#   azimuth_deg    of the normal of the film, from true north, clockwise: 300 points into the left
-#                  massif (and from the right wall across the canyon), 120 into the right massif
-#   tilt_deg       of the normal from the vertical: 0 is a horizontal film; up to 30 is computed in full
-#   exposure_days  length of the exposure
-DETECTORS = [
-    # name   bank     along_m  depth_m  mount    azimuth_deg  tilt_deg  exposure_days
-    ("L12n", "left", -1.0, 12.0, "niche", 300.0, 20.0, 60),
-    ("L12w", "left", 1.0, 12.0, "wall", 300.0, 20.0, 60),
-    ("L22n", "left", -1.0, 22.0, "niche", 300.0, 0.0, 60),
-    ("L22w", "left", 1.0, 22.0, "wall", 300.0, 0.0, 60),
-    ("R12", "right", 0.0, 12.0, "niche", 120.0, 20.0, 60),
-    ("R22", "right", 0.0, 22.0, "wall", 300.0, 30.0, 90),
-]
-STANDOFF_M = 0.15  # a detector on the wall: its centre this far in front of the wall
-FILM = {"area_cm2": 120.0, "n_films": 6, "tan_max": 1.0, "efficiency": 0.9}  # every detector
-THRESHOLDS_GEV = (1.0, 0.2)  # kinetic energy a muon needs at the detector to leave a track
-SEED = 10  # of the lines of sight on which every run checks the fast path against Mulder
-CHECK_DIRECTIONS = 256  # lines of sight of that check, per detector and threshold
-VISIBLE = 0.01  # a bin "sees" an anomaly when its counts change by more than this share
-FIGURES = "figures"  # folder for the figures, under the folder the example is run from; None for none
-
-# ------------------------------------------------------------------ nothing to edit below
-
-BANKS = ("left", "right")
-MOUNTS = ("niche", "wall")
-COLUMNS = ("name", "bank", "along_m", "depth_m", "mount", "azimuth_deg", "tilt_deg", "exposure_days")
+CONFIG = pathlib.Path(__file__).resolve().parent / "run.yaml"
+"""The configuration of the example, next to this file."""
+VISIBLE = 0.01
+"""A bin "sees" an anomaly when its counts change by more than this share."""
 REASONS = {  # why a bin has no number: what is printed, and the explanation printed once
     BELOW_CUTOFF: (
         "below the cut-off of the reference flux",
@@ -137,35 +42,33 @@ REASONS = {  # why a bin has no number: what is printed, and the explanation pri
 }
 
 
-class InputError(ValueError):
-    """A mistake in the parameters, reported in one line without a traceback."""
-
-
 @dataclass(frozen=True)
 class Row:
-    """One line of DETECTORS, checked."""
+    """One detector as read."""
 
     name: str
-    bank: str
-    along_m: float
-    depth_m: float
-    mount: str
+    bank: str | None
+    along_m: float | None
+    depth_m: float | None
+    mount: str | None
     azimuth_deg: float
     tilt_deg: float
     exposure_days: float
+    tan_max: float
 
 
 @dataclass(frozen=True)
 class Setup:
     """The scene and where every detector is: in the axes of the scene and in ENU, m."""
 
-    site: Site
-    canyon: G.Canyon
-    scene: G.Scene
-    soil: M.Soil
+    site: object
+    canyon: object
+    scene: object
+    soil: object
     rows: tuple
     scene_points: dict
     enu: dict
+    seed: int
 
 
 @dataclass(frozen=True)
@@ -179,125 +82,49 @@ class Result:
     seconds: float
 
 
-def _number(row, column, value):
-    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
-        raise InputError(f"detector {row}: {column} must be a number, not {value!r}")
-    return float(value)
-
-
-def check_rows(detectors) -> tuple:
-    """The lines of DETECTORS as `Row`s; InputError with the name of the detector for a wrong one."""
-    rows, names = [], set()
-    for i, line in enumerate(detectors, start=1):
-        if not isinstance(line, tuple | list) or len(line) != len(COLUMNS):
-            raise InputError(f"line {i} of DETECTORS: {len(COLUMNS)} values are needed: {', '.join(COLUMNS)}")
-        name, bank, along, depth, mount, azimuth, tilt, days = line
-        if not isinstance(name, str) or not name.strip():
-            raise InputError(f"line {i} of DETECTORS: the first value is the name of the detector")
-        if name in names:
-            raise InputError(f"detector {name}: two detectors have this name")
-        names.add(name)
-        if bank not in BANKS:
-            raise InputError(f"detector {name}: bank is 'left' or 'right', not {bank!r}")
-        if mount not in MOUNTS:
-            raise InputError(f"detector {name}: mount is 'niche' or 'wall', not {mount!r}")
-        tilt = _number(name, "tilt_deg", tilt)
-        if not 0 <= tilt <= 90:
-            raise InputError(f"detector {name}: tilt_deg is between 0 (horizontal) and 90 (vertical)")
-        days = _number(name, "exposure_days", days)
-        if not days > 0:
-            raise InputError(f"detector {name}: exposure_days must be positive")
-        values = (
-            _number(name, c, v) for c, v in (("along_m", along), ("depth_m", depth), ("azimuth_deg", azimuth))
+def setup_of(built) -> Setup:
+    """The `Setup` of a run built by `muoscene.pipeline.build`."""
+    rows = tuple(
+        Row(
+            p.name,
+            p.row.bank,
+            p.row.along_m,
+            p.row.depth_m,
+            p.row.mount,
+            p.row.azimuth_deg,
+            p.row.tilt_deg,
+            p.exposure_days,
+            p.kind.tan_max,
         )
-        along, depth, azimuth = values
-        rows.append(Row(name, bank, along, depth, mount, azimuth, tilt, days))
-    if not rows:
-        raise InputError("DETECTORS is empty")
-    return tuple(rows)
-
-
-def build(detectors=DETECTORS) -> Setup:
-    """The site, the canyon with a niche for every detector that has one, the scene and the points."""
-    rows = check_rows(detectors)
-    site = Site(**SITE, scene_azimuth_deg=CANYON_AZIMUTH_DEG)
-    soil = M.loam(SOIL["dry_density_g_cm3"], SOIL["water_percent"])
-    layers = tuple(G.Layer(name, top, M.loam(dry, water)) for name, top, dry, water in LAYERS)
-    piers = tuple(G.Pier(**pier, material=M.CONCRETE) for pier in PIERS)
-    canyon = G.Canyon(
-        left=G.Bank(**BROWS["left"]),
-        right=G.Bank(**BROWS["right"]),
-        soil=soil,
-        layers=layers,
-        piers=piers,
-        **CANYON,
+        for p in built.detectors
     )
-    extra, points = [], {}
-    for row in rows:
-        try:
-            if row.mount == "niche":
-                cut, points[row.name] = canyon.niche(f"niche {row.name}", row.bank, row.along_m, row.depth_m)
-                extra.append(cut)
-            else:
-                points[row.name] = canyon.mount(row.bank, row.along_m, row.depth_m, STANDOFF_M)
-        except ValueError as error:
-            raise InputError(f"detector {row.name}: {error}") from error
-    for name, bank, along, behind, depth, diameter, drho in ANOMALIES:
-        centre = canyon.point(bank, along, depth, behind)
-        extra.append(G.Anomaly(name, G.Sphere(centre, diameter / 2), drho))
-    scene = site.scene(canyon.bodies(extra))
-    enu = {name: tuple(float(v) for v in site.enu_from_scene(point)) for name, point in points.items()}
-    return Setup(site, canyon, scene, soil, rows, points, enu)
+    points = {p.name: p.scene_point_m for p in built.detectors}
+    enu = {p.name: p.position_m for p in built.detectors}
+    soil = built.canyon.soil if built.canyon is not None else None
+    return Setup(built.site, built.canyon, built.scene, soil, rows, points, enu, built.run.seed)
 
 
-def film(threshold_gev: float) -> EmulsionStack:
-    return EmulsionStack(**FILM, response=EnergyResponse.threshold(threshold_gev))
+def film(threshold_gev: float, config=CONFIG):
+    """The film of the configuration with a threshold of `threshold_gev`: every detector is of one type."""
+    from muoscene.detectors import EmulsionStack
+    from muoscene.flux import EnergyResponse
+
+    configured = pipeline.load(config).run
+    kind = configured.detector_types[configured.detectors[0].type]
+    return EmulsionStack.from_config(kind, EnergyResponse.threshold(threshold_gev))
 
 
-def _guilty(setup: Setup, threshold_gev: float, grid: DirectionGrid):
-    """The first detector whose lines of sight the scan refuses, with the reason; None if none."""
-    for row in setup.rows:
-        pose = Pose(setup.enu[row.name], row.azimuth_deg, row.tilt_deg)
-        lines = film(threshold_gev).lines_of_sight(pose, grid)
-        try:
-            setup.site.scan(setup.scene, pose.position_m, lines.direction)
-        except ValueError as error:
-            return (
-                f"detector {row.name}: {error}. In this example: lower tilt_deg of this detector (into the"
-                " massif up to 40 degrees passes), or give the model more room (behind_m, half_length_m)"
-            )
-    return None
+def build(config=CONFIG) -> Setup:
+    """The site, the canyon with a niche for every detector that has one, the scene and the points."""
+    return setup_of(pipeline.build(config))
 
 
-def run(detectors=DETECTORS, check_directions=CHECK_DIRECTIONS) -> Result:
-    """Build the scene and compute an ExpectedMap for every threshold of THRESHOLDS_GEV."""
-    start = time.perf_counter()
-    setup = build(detectors)
-    grid = DirectionGrid.square()
-    hypotheses = [Hypothesis(name, drho_rel=values) for name, values in HYPOTHESES.items()]
-    tables, maps = {}, {}
-    for threshold in THRESHOLDS_GEV:
-        stations = []
-        for row in setup.rows:
-            altitude = setup.site.altitude_m + setup.enu[row.name][2]
-            if altitude not in tables:  # the flux table of the altitude of the detector
-                tables[altitude] = MulderTable(altitude, setup.soil.material)
-            pose = Pose(setup.enu[row.name], row.azimuth_deg, row.tilt_deg)
-            stations.append(Station(row.name, film(threshold), pose, tables[altitude], row.exposure_days))
-        try:
-            maps[threshold] = expected_map(
-                setup.site,
-                setup.scene,
-                stations,
-                grid,
-                hypotheses,
-                rng=np.random.default_rng(SEED),
-                undefined="mask",
-                check_directions=check_directions,
-            )
-        except ValueError as error:
-            raise InputError(_guilty(setup, threshold, grid) or str(error)) from error
-    return Result(setup, tables, maps, check_directions, time.perf_counter() - start)
+def run(config=CONFIG, check_directions=None) -> Result:
+    """Build the scene and compute an ExpectedMap for every threshold of the configuration."""
+    computed = pipeline.compute(config, check_directions=check_directions)
+    return Result(
+        setup_of(computed.built), computed.tables, computed.maps, computed.check_directions, computed.seconds
+    )
 
 
 # ------------------------------------------------------------------ what is printed
@@ -312,10 +139,11 @@ def echo(setup: Setup) -> list[str]:
     ]
     for row in setup.rows:
         x, y, z = setup.enu[row.name]
-        lowest = 90.0 - row.tilt_deg - math.degrees(math.atan(FILM["tan_max"]))
+        lowest = 90.0 - row.tilt_deg - math.degrees(math.atan(row.tan_max))
         low = f"{lowest:.0f} deg" if lowest > 0 else "below the horizon (not counted)"
         lines.append(
-            f"  {row.name:6} {row.mount:6} {x:8.2f} {y:8.2f} {z:7.2f} {setup.site.altitude_m + z:8.1f} m"
+            f"  {row.name:6} {row.mount or 'enu':6} {x:8.2f} {y:8.2f} {z:7.2f}"
+            f" {setup.site.altitude_m + z:8.1f} m"
             f"  {row.azimuth_deg:5.0f}, {row.tilt_deg:2.0f} deg          {low}"
         )
     return lines
@@ -332,12 +160,14 @@ def _effect(expected, detector: str, hypothesis: str, baseline: str):
 def report(result: Result) -> list[str]:
     """The summary of a run, one list of lines per threshold."""
     setup = result.setup
-    baseline, *others = HYPOTHESES
+    first = next(iter(result.maps.values()))
+    baseline, *others = (str(h) for h in first["hypothesis"].values)
     out = [
-        f"Scene: synthetic canyon at {SITE['altitude_m']:g} m, {len(setup.rows)} detectors,"
-        f" hypotheses {', '.join(HYPOTHESES)}; continuous transport, sea-level reference flux (GCCLY15).",
+        f"Scene: synthetic canyon at {setup.site.altitude_m:g} m, {len(setup.rows)} detectors,"
+        f" hypotheses {', '.join([baseline, *others])}; continuous transport,"
+        " sea-level reference flux (GCCLY15).",
         f"Every run checks the fast path against Mulder on {result.check_directions} random lines of sight"
-        f" per detector (seed {SEED}); the run is refused above 0.5 %.",
+        f" per detector (seed {setup.seed}); the run is refused above 0.5 %.",
     ]
     for threshold, expected in result.maps.items():
         checks = json.loads(expected.attrs["fast_vs_direct"])
@@ -439,37 +269,27 @@ def _pairs(rows) -> list:
     return out
 
 
-def figures(result: Result, folder=FIGURES, names=None) -> list[pathlib.Path]:
-    """Write a sheet of maps for every detector above every threshold into `folder`: counts,
-    opacity and transmission under the first hypothesis, the ratio of the counts under each other
-    hypothesis to it. `names` limits the detectors. Returns the paths."""
-    folder = pathlib.Path(folder)
-    names = [row.name for row in result.setup.rows] if names is None else list(names)
-    out = []
-    for threshold, expected in result.maps.items():
-        for name in names:
-            figure = figure_maps.sheet_figure(expected, name)
-            out.append(style.save(figure, folder / f"canyon_demo_{name}_{threshold:g}GeV.png"))
-    return out
+def figures(result: Result, folder, names=None) -> list[pathlib.Path]:
+    """Write the figures `muoscene plan` writes for this example into `folder`: a sheet of maps for
+    every detector above every threshold — counts, opacity and transmission under the first
+    hypothesis, the ratio of the counts under each other hypothesis to it — and, unless `names`
+    limits the detectors, the flux of every table against the zenith angle. Returns the paths."""
+    return pipeline.figures("canyon_demo", result.tables, result.maps, folder, names)
 
 
-def main(detectors=None) -> int:
-    """Print the input, run, print the summary. 0 on success, 2 for a mistake in the parameters,
+def main(config=CONFIG) -> int:
+    """Print the input, run, print the summary. 0 on success, 2 for a mistake in the configuration,
     1 when the check against Mulder refuses the run."""
-    detectors = DETECTORS if detectors is None else detectors
     try:
-        print("\n".join(echo(build(detectors))))
+        print("\n".join(echo(build(config))))
         print(
             "\nComputing; the first run builds flux tables and compiles Mulder's tables,"
             " up to a minute or two."
         )
-        result = run(detectors)
+        result = run(config)
         print("\n".join(report(result)))
-        if FIGURES is not None:
-            written = figures(result, FIGURES)
-            print(f"Figures: {len(written)} files in {pathlib.Path(FIGURES).resolve()}")
-    except ValueError as error:
-        print(f"canyon_demo: {error}", file=sys.stderr)
+    except ConfigError as error:
+        print(error, file=sys.stderr)
         return 2
     except RuntimeError as error:
         print(f"canyon_demo: {error}", file=sys.stderr)

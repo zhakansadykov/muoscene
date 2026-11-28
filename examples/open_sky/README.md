@@ -7,10 +7,12 @@ Two films under the open sky at 1150 m, on a flat ground: one horizontal, one ti
 With muoscene installed (until the installation page of roadmap 0.1-14: `pip install -e .` in the repository), from this folder:
 
 ```bash
+muoscene check run.yaml
+muoscene plan run.yaml
 python run.py
 ```
 
-The first run builds a flux table and compiles the physics tables of Mulder, up to a minute; later runs take about a second. It ends with `checks passed: 5 of 5` and the exit code 0; a check that fails is marked `FAILED` and the exit code is 1.
+The scene is in `site.yaml`, the detectors in `detectors.yaml` and what is computed in `run.yaml`, which includes the other two. `muoscene check` reads them and says what it has read — where every detector is, where it looks — in a second, without computing a flux. `muoscene plan` computes the maps and writes them, their figures and a report into a run folder under `runs/` in the current folder (`docs/notes/configuration.md`). `python run.py` computes the same maps and prints what this example is for; it writes no file. The first run builds a flux table and compiles the physics tables of Mulder, up to a minute; later runs take about a second. `python run.py` ends with `checks passed: 5 of 5` and the exit code 0; a check that fails is marked `FAILED` and the exit code is 1. Where the command `muoscene` is not found, as often on Windows, `python -m muoscene` does the same.
 
 ## What it checks
 
@@ -24,8 +26,8 @@ It also prints the cut-off and the vertical flux above 1 GeV of the table: 69.22
 
 ## Change it
 
-`DETECTORS` at the top of `run.py`: name, position in ENU (x east, y north, m), height above the ground, azimuth and tilt of the normal, exposure. A film must stay below 1 m above the ground, the top of the scene.
+`detectors.yaml`: one line per film — its name, its position in ENU (x east, y north, z up from the origin of the site, m), the azimuth and the tilt of its normal, its exposure in days (or `exposure_start` and `exposure_end`, dates). The ground is in `site.yaml`, its surface at z = 0; the scene ends 1 m above it, and a film stays below that. Every field and its unit: `docs/configuration.md`. A wrong line is refused with a message that names the file, the line, the film and the field, and the exit code 2.
 
 ## Figures
 
-The run also writes five figures into `figures/` under the folder it is run from (`FIGURES` at the top of `run.py`; `None` writes none): `open_sky_flat_1GeV.png`, `open_sky_tilted_1GeV.png` and the same above 0.2 GeV — the expected tracks of each film per bin — and `open_sky_flux.png`, the flux of the table above 1 and 0.2 GeV against the zenith angle. A map is drawn on the slopes of the film seen from the sky: for the flat film north is up and east to the right. Dotted lines mark the zenith angle every 15°, the thick line the horizon; the grey and hatched bins have no number, and the legend says why and how many: for the tilted film above 1 GeV, 476 not accepted, 34 below the cut-off of the reference and 270 below the table. Above 0.2 GeV every bin is hatched. The flux curve of 1 GeV ends at 74.53° of zenith angle, where the cut-off reaches 1 GeV. What the figures show and why — `docs/notes/figures.md`.
+`muoscene plan` writes five figures into the folder `figures` of the run folder: `open_sky_flat_1GeV.png`, `open_sky_tilted_1GeV.png` and the same above 0.2 GeV — a sheet of each film: the expected tracks per bin, the opacity and the transmission, which are zero and one under the open sky — and `open_sky_flux.png`, the flux of the table above 1 and 0.2 GeV against the zenith angle. A map is drawn on the slopes of the film seen from the sky: for the flat film north is up and east to the right. Dotted lines mark the zenith angle every 15°, the thick line the horizon; the grey and hatched bins have no number, and the legend says why and how many: for the tilted film above 1 GeV, 476 not accepted, 34 below the cut-off of the reference and 270 below the table. Above 0.2 GeV every bin is hatched. The flux curve of 1 GeV ends at 74.53° of zenith angle, where the cut-off reaches 1 GeV. What the figures show and why — `docs/notes/figures.md`.

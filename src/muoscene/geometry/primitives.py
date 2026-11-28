@@ -25,7 +25,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ..config import at
 from ..materials.composition import Material, Mixture, Soil
+from ..materials.library import from_config as material_from_config
 
 AnyMaterial = Material | Mixture
 
@@ -289,6 +291,13 @@ class Layer:
     material: AnyMaterial | Soil
     density_g_cm3: float | None = None
 
+    @classmethod
+    def from_config(cls, config) -> Layer:
+        """The layer of a configuration (`muoscene.config.schema.Layer`)."""
+        with at("material"):
+            material = material_from_config(config.material)
+        return cls(config.name, config.z_top_m, material, config.density_g_cm3)
+
     def __post_init__(self) -> None:
         _name(self.name, "a layer")
         object.__setattr__(self, "z_top_m", _vector([self.z_top_m], 1, f"{self.name}: z_top_m")[0])
@@ -343,6 +352,27 @@ class Ground:
     material: AnyMaterial | Soil
     density_g_cm3: float | None = None
     layers: tuple[Layer, ...] = ()
+
+    @classmethod
+    def from_config(cls, config) -> Ground:
+        """The ground of a configuration (`muoscene.config.schema.Ground`), with its layers."""
+        with at("material"):
+            material = material_from_config(config.material)
+        layers = []
+        for i, layer in enumerate(config.layers):
+            with at("layers", i):
+                layers.append(Layer.from_config(layer))
+        profile = tuple(tuple(point) for point in config.profile_xz_m)
+        return cls(
+            config.name,
+            profile,
+            config.z_bottom_m,
+            config.y_min_m,
+            config.y_max_m,
+            material,
+            config.density_g_cm3,
+            tuple(layers),
+        )
 
     def __post_init__(self) -> None:
         _name(self.name, "a ground")
@@ -539,6 +569,17 @@ class Structure:
     material: AnyMaterial | Soil
     density_g_cm3: float | None = None
 
+    @classmethod
+    def from_config(cls, config) -> Structure:
+        """The structure of a configuration (`muoscene.config.schema.Structure`)."""
+        shapes = []
+        for j, shape in enumerate(config.shapes):
+            with at("shapes", j):
+                shapes.extend(shape_from_config(shape))
+        with at("material"):
+            material = material_from_config(config.material)
+        return cls(config.name, tuple(shapes), material, config.density_g_cm3)
+
     def __post_init__(self) -> None:
         _name(self.name, "a structure")
         shapes = (self.shapes,) if isinstance(self.shapes, Box | Cylinder) else tuple(self.shapes)
@@ -569,6 +610,11 @@ class Cut:
     name: str
     shape: Box
 
+    @classmethod
+    def from_config(cls, config) -> Cut:
+        """The cut of a configuration (`muoscene.config.schema.Cut`): a box by two corners."""
+        return cls(config.name, Box(tuple(config.lo_m), tuple(config.hi_m)))
+
     def __post_init__(self) -> None:
         _name(self.name, "a cut")
         if not isinstance(self.shape, Box):
@@ -589,6 +635,15 @@ class Anomaly:
     shape: Sphere
     drho_rel: float
 
+    @classmethod
+    def from_config(cls, config) -> Anomaly:
+        """The anomaly of a configuration (`muoscene.config.schema.Anomaly`): a sphere by its diameter."""
+        diameter = config.diameter_m
+        if not diameter > 0:
+            with at("diameter_m"):
+                raise ValueError("diameter_m must be positive")
+        return cls(config.name, Sphere(tuple(config.centre_m), diameter / 2), config.drho_rel)
+
     def __post_init__(self) -> None:
         _name(self.name, "an anomaly")
         if not isinstance(self.shape, Sphere):
@@ -600,3 +655,27 @@ class Anomaly:
 
 
 Body = Ground | Structure | Cut | Anomaly
+
+
+def shape_from_config(config) -> tuple[Box | Cylinder, ...]:
+    """The shapes of a shape of a configuration: one `Box` or `Cylinder`, or the piles of a `pile_grid`."""
+    if config.kind == "box":
+        return (Box(tuple(config.lo_m), tuple(config.hi_m)),)
+    if config.kind == "cylinder":
+        return (Cylinder(tuple(config.centre_xy_m), config.z_bottom_m, config.z_top_m, config.radius_m),)
+    if config.kind == "pile_grid":
+        return pile_grid(
+            tuple(config.centre_xy_m),
+            config.z_top_m,
+            config.length_m,
+            config.radius_m,
+            config.n_x,
+            config.n_y,
+            config.pitch_x_m,
+            config.pitch_y_m,
+        )
+    raise ValueError(f"a shape is a box, a cylinder or a pile_grid, not {config.kind!r}")
+
+
+BODIES_FROM_CONFIG = {"ground": Ground, "structure": Structure, "cut": Cut, "anomaly": Anomaly}
+"""The class of a body of a configuration by its `kind`; each has `from_config`."""

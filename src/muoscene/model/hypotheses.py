@@ -76,6 +76,11 @@ class Hypothesis:
         return hash(self._key())
 
     @classmethod
+    def from_config(cls, config) -> Hypothesis:
+        """The hypothesis of a configuration (`muoscene.config.schema.Hypothesis`)."""
+        return cls(config.name, densities_g_cm3=dict(config.densities_g_cm3), drho_rel=dict(config.drho_rel))
+
+    @classmethod
     def as_built(cls, name: str = "as built") -> Hypothesis:
         """The scene as it was built: no density is changed."""
         return cls(name)

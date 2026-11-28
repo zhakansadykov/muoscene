@@ -1,21 +1,23 @@
 """slab — films under a uniform slab of soil: a scene whose answer is known.
 
-Run from any folder:
+The scene and the films are in `site.yaml`, `detectors.yaml` and `run.yaml` of this folder.
+Run from this folder:
 
-    python run.py
+    muoscene plan run.yaml     the maps, their figures and a report, in a run folder
+    python run.py              the same maps, and the checks of the known answers
 
 Three horizontal films lie under 0.5, 2 and 20 m of flat ground. Two answers are known. The
 opacity along every line of sight is the density of the soil times the depth over the cosine of
 the zenith angle, and the map holds exactly that. The flux under the slab is what Mulder gives:
-every run compares the fast path with Mulder on random lines of sight, and this example also
+every run compares the fast path with Mulder on random lines of sight, and this script also
 computes the flux along the vertical and along 45 degrees, the directions of the numbers frozen
 for Mulder in the tests of the program. It prints "checks passed: N of N" and exits with 0 when
-everything holds, with 1 otherwise. The first run builds three flux tables and compiles the
-physics tables of Mulder, up to a minute; later runs take seconds. The figures — counts,
-opacity and transmission of each film above each threshold — go to the folder `figures` under
-the folder the example is run from (FIGURES below; None writes none).
+everything holds, with 1 otherwise, with 2 when the configuration is wrong. The first run
+builds three flux tables and compiles the physics tables of Mulder, up to a minute; later runs
+take seconds. It writes no file; `muoscene plan run.yaml` writes the figures.
 """
 
+import dataclasses
 import json
 import math
 import pathlib
@@ -26,33 +28,15 @@ import numpy as np
 
 from muoscene import geometry as G
 from muoscene import materials as M
+from muoscene import pipeline
+from muoscene.config.loader import ConfigError
 from muoscene.detectors import DirectionGrid, EmulsionStack, Pose
-from muoscene.flux import EnergyResponse, MulderTable
-from muoscene.model import Hypothesis, Station, expected_map
-from muoscene.site import Site
+from muoscene.flux import EnergyResponse
+from muoscene.model import Hypothesis, Station, expected_map, grid_of
 from muoscene.transport import DEFINED, NOT_ACCEPTED
-from muoscene.viz import maps as figure_maps
-from muoscene.viz import style
 
-# ------------------------------------------------------------------ parameters
-
-SITE = {"latitude_deg": 43.35, "longitude_deg": 79.08, "altitude_m": 1150.0}
-SOIL = {"dry_density_g_cm3": 1.60, "water_percent": 15.0}  # loam
-GROUND = {"half_size_m": 200.0, "depth_m": 60.0}  # flat, its surface at z = 0
-DETECTORS = [
-    # name    x_m    y_m  depth_m  exposure_days   (ENU; horizontal films inside the ground)
-    ("0.5 m", -10.0, 0.0, 0.5, 60),
-    ("2 m", 0.0, 0.0, 2.0, 60),
-    ("20 m", 10.0, 0.0, 20.0, 60),
-]
-FILM = {"area_cm2": 120.0, "n_films": 6, "tan_max": 1.0, "efficiency": 0.9}
-THRESHOLDS_GEV = (1.0, 0.2)
-SEED = 10
-CHECK_DIRECTIONS = 256
-FIGURES = "figures"  # folder for the figures, under the folder the example is run from; None for none
-
-# ------------------------------------------------------------------ nothing to edit below
-
+CONFIG = pathlib.Path(__file__).resolve().parent / "run.yaml"
+"""The configuration of the example, next to this file."""
 M2_PER_CM2 = 1.0e-4
 DAY_S = 86400.0
 PENCIL = DirectionGrid([-1.0e-3, 1.0e-3], [-1.0e-3, 1.0e-3])
@@ -61,66 +45,76 @@ ZENITH_DEG = (0.0, 45.0)
 """Directions of the flux along a line: those of the frozen `threshold_slab` cases of the tests."""
 
 
-def film(threshold_gev: float) -> EmulsionStack:
-    return EmulsionStack(**FILM, response=EnergyResponse.threshold(threshold_gev))
+def film(threshold_gev: float, config=CONFIG):
+    """The film of the configuration with a threshold of `threshold_gev`: all three are of one type."""
+    configured = pipeline.load(config).run
+    kind = configured.detector_types[configured.detectors[0].type]
+    return EmulsionStack.from_config(kind, EnergyResponse.threshold(threshold_gev))
 
 
-def run(check_directions=CHECK_DIRECTIONS, soil=None, density_g_cm3=None) -> dict:
-    """The maps on the default grid and along two lines, for every threshold.
-
-    soil, density_g_cm3   another material of the slab and its density (the tests give the loam of
-                          the frozen cases); by default the loam of SOIL
-    """
-    site = Site(**SITE)
-    soil = M.loam(SOIL["dry_density_g_cm3"], SOIL["water_percent"]) if soil is None else soil
-    half = GROUND["half_size_m"]
-    ground = G.Ground(
-        "ground", [(-half, 0.0), (half, 0.0)], -GROUND["depth_m"], -half, half, soil, density_g_cm3
-    )
-    scene = site.scene([ground])
+def with_slab(built, soil, density_g_cm3=None):
+    """The run with the ground of another material and density: for the tests, which give the loam of
+    the frozen cases, a mixture that a configuration does not describe."""
+    (ground,) = [body for body in built.scene.bodies if isinstance(body, G.Ground)]
+    other = dataclasses.replace(ground, material=soil, density_g_cm3=density_g_cm3)
     material = soil.material if isinstance(soil, M.Soil) else soil
-    density = ground.bulk_density_g_cm3
-    tables = {depth: MulderTable(site.altitude_m - depth, material) for _, _, _, depth, _ in DETECTORS}
-    out = {"site": site, "scene": scene, "density_g_cm3": density, "tables": tables, "maps": {}, "lines": {}}
-    for threshold in THRESHOLDS_GEV:
-        stations = [
-            Station(name, film(threshold), Pose((x, y, -depth)), tables[depth], days)
-            for name, x, y, depth, days in DETECTORS
-        ]
-        out["maps"][threshold] = expected_map(
-            site,
-            scene,
-            stations,
-            DirectionGrid.square(),
-            Hypothesis.as_built("slab"),
-            rng=np.random.default_rng(SEED),
-            undefined="mask",
-            check_directions=check_directions,
-        )
+    return dataclasses.replace(built, scene=built.site.scene([other]), reference_material=material)
+
+
+def run(check_directions=None, soil=None, density_g_cm3=None, config=CONFIG) -> dict:
+    """The maps on the grid of the configuration and along two lines, for every threshold.
+
+    check_directions      lines of sight per film of the check against Mulder in the maps; by
+                          default that of the configuration
+    soil, density_g_cm3   another material of the slab and its density (the tests give the loam of
+                          the frozen cases); by default the loam of `site.yaml`
+    """
+    built = pipeline.build(config)
+    if soil is not None:
+        built = with_slab(built, soil, density_g_cm3)
+    computed = pipeline.compute(built, check_directions=check_directions)
+    (ground,) = [body for body in built.scene.bodies if isinstance(body, G.Ground)]
+    out = {
+        "site": built.site,
+        "scene": built.scene,
+        "density_g_cm3": ground.bulk_density_g_cm3,
+        "tables": computed.tables,
+        "maps": computed.maps,
+        "lines": {},
+        "films": films(built),
+    }
+    for threshold in built.run.thresholds_gev:
         # along a line: a film whose normal is that line, and one bin around it; every sub-sample
         # of the bin is compared with Mulder
         pencils = [
             Station(
                 f"{name} at {zenith:g}",
-                film(threshold),
+                built.placed(name).detector(threshold),
                 Pose((x, y, -depth), 0.0, zenith),
-                tables[depth],
+                computed.tables[built.altitude_m(built.placed(name))],
                 days,
             )
-            for name, x, y, depth, days in DETECTORS
+            for name, x, y, depth, days in out["films"]
             for zenith in ZENITH_DEG
         ]
         out["lines"][threshold] = expected_map(
-            site,
-            scene,
+            built.site,
+            built.scene,
             pencils,
             PENCIL,
-            Hypothesis.as_built("slab"),
-            rng=np.random.default_rng(SEED),
+            Hypothesis.as_built(built.hypotheses.names[0]),
+            rng=np.random.default_rng(built.run.seed),
             undefined="refuse",
             check_directions=16,
         )
     return out
+
+
+def films(built) -> list[tuple]:
+    """The films of a run: (name, x_m, y_m, depth_m, exposure_days)."""
+    return [
+        (p.name, p.position_m[0], p.position_m[1], -p.position_m[2], p.exposure_days) for p in built.detectors
+    ]
 
 
 def flux_along(expected, name: str, threshold_gev: float, days: float, tilt_deg: float) -> float:
@@ -141,7 +135,7 @@ def along(result) -> dict:
     out = {}
     for threshold, expected in result["lines"].items():
         checks = json.loads(expected.attrs["fast_vs_direct"])
-        for name, _, _, depth, days in DETECTORS:
+        for name, _, _, depth, days in result["films"]:
             for zenith in ZENITH_DEG:
                 station = f"{name} at {zenith:g}"
                 out[(threshold, depth, zenith)] = (
@@ -156,9 +150,12 @@ def checks(result) -> list[tuple[bool, str]]:
     out, worst, defined, total = [], 0.0, 0, 0
     density = result["density_g_cm3"]
     for threshold, expected in result["maps"].items():
-        for name, _, _, depth, _ in DETECTORS:
-            lines = film(threshold).lines_of_sight(Pose((0.0, 0.0, -depth)), DirectionGrid.square())
-            n = DirectionGrid.square().shape[0] * DirectionGrid.square().shape[1]
+        grid = grid_of(expected)
+        for name, _, _, depth, _ in result["films"]:
+            lines = film(threshold).lines_of_sight(
+                Pose((0.0, 0.0, -depth)), grid, int(expected.attrs["supersample"])
+            )
+            n = grid.shape[0] * grid.shape[1]
             omega = np.bincount(lines.bin, lines.solid_angle_sr, n)
             analytic = np.bincount(
                 lines.bin, lines.solid_angle_sr * density * depth * 100.0 / lines.direction[:, 2], n
@@ -198,13 +195,13 @@ def checks(result) -> list[tuple[bool, str]]:
 
 def report(result) -> list[str]:
     out = [
-        f"Uniform slab of {result['density_g_cm3']:.3f} g/cm3 at {SITE['altitude_m']:g} m;"
+        f"Uniform slab of {result['density_g_cm3']:.3f} g/cm3 at {result['site'].altitude_m:g} m;"
         " sea-level reference flux (GCCLY15) carried up by Mulder; flux in muons m-2 s-1 sr-1."
     ]
     lines = along(result)
     for threshold, expected in result["maps"].items():
         out.append(f"Above {threshold:g} GeV:")
-        for name, _, _, depth, _ in DETECTORS:
+        for name, _, _, depth, _ in result["films"]:
             counts = float(np.nansum(expected["counts"].sel(detector=name).values))
             vertical, v_dev = lines[(threshold, depth, 0.0)]
             slant, s_dev = lines[(threshold, depth, 45.0)]
@@ -215,24 +212,22 @@ def report(result) -> list[str]:
     return out
 
 
-def figures(result, folder=FIGURES, names=None) -> list[pathlib.Path]:
-    """Write a sheet of maps for each film above each threshold into `folder`: counts, opacity and
-    transmission. `names` limits the films. Returns the paths."""
-    folder = pathlib.Path(folder)
-    names = [row[0] for row in DETECTORS] if names is None else list(names)
-    out = []
-    for threshold, expected in result["maps"].items():
-        for name in names:
-            figure = figure_maps.sheet_figure(expected, name)
-            out.append(style.save(figure, folder / f"slab_{name.replace(' ', '')}_{threshold:g}GeV.png"))
-    return out
+def figures(result, folder, names=None) -> list[pathlib.Path]:
+    """Write the figures `muoscene plan` writes for this example into `folder`: a sheet of each film
+    above each threshold — counts, opacity and transmission — and, unless `names` limits the
+    films, the flux of every table against the zenith angle. Returns the paths."""
+    return pipeline.figures("slab", result["tables"], result["maps"], folder, names)
 
 
-def main() -> int:
-    """Run, print the numbers and the checks; 0 when every check holds, 1 otherwise."""
+def main(config=CONFIG) -> int:
+    """Run, print the numbers and the checks; 0 when every check holds, 1 otherwise, 2 for a
+    mistake in the configuration."""
     start = time.perf_counter()
     try:
-        result = run()
+        result = run(config=config)
+    except ConfigError as error:
+        print(error, file=sys.stderr)
+        return 2
     except (ValueError, RuntimeError) as error:
         print(f"slab: {error}", file=sys.stderr)
         return 1
@@ -240,9 +235,6 @@ def main() -> int:
     found = checks(result)
     for holds, text in found:
         print(f"  [{'ok' if holds else 'FAILED'}] {text}")
-    if FIGURES is not None:
-        written = figures(result, FIGURES)
-        print(f"figures: {len(written)} files in {pathlib.Path(FIGURES).resolve()}")
     passed = sum(holds for holds, _ in found)
     print(f"checks passed: {passed} of {len(found)} ({time.perf_counter() - start:.1f} s)")
     return 0 if passed == len(found) else 1

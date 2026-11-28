@@ -1,19 +1,20 @@
 """open_sky — two films under the open sky: a scene whose answer is known.
 
-Run from any folder:
+The scene and the films are in `site.yaml`, `detectors.yaml` and `run.yaml` of this folder.
+Run from this folder:
 
-    python run.py
+    muoscene plan run.yaml     the maps, their figures and a report, in a run folder
+    python run.py              the same maps, and the checks of the known answers
 
 Nothing stands between the films and the sky, so the expected map is the flux table itself:
 in every bin the counts are the flux of the table times the projected area, the solid angle,
-the efficiency and the exposure. The run checks that, checks the fast path against Mulder, and
-shows what the sea-level reference flux cannot give at 1150 m: no number above 0.2 GeV in the
-open sky, and none below 15.7 degrees of elevation above 1 GeV. It is also the first check of
-an installation: it prints "checks passed: N of N" and exits with 0 when everything holds,
-with 1 otherwise. The first run builds a flux table and compiles the physics tables of Mulder,
-up to a minute; later runs take seconds. The figures — the map of the counts of each film
-above each threshold and the flux of the table against the zenith angle — go to the folder
-`figures` under the folder the example is run from (FIGURES below; None writes none).
+the efficiency and the exposure. This script checks that, checks the fast path against Mulder,
+and shows what the sea-level reference flux cannot give at 1150 m: no number above 0.2 GeV in
+the open sky, and none below 15.7 degrees of elevation above 1 GeV. It is also the first check
+of an installation: it prints "checks passed: N of N" and exits with 0 when everything holds,
+with 1 otherwise, with 2 when the configuration is wrong. The first run builds a flux table and
+compiles the physics tables of Mulder, up to a minute; later runs take seconds. It writes no
+file; `muoscene plan run.yaml` writes the figures.
 """
 
 import json
@@ -24,84 +25,48 @@ import time
 
 import numpy as np
 
-from muoscene import geometry as G
-from muoscene import materials as M
-from muoscene.detectors import DirectionGrid, EmulsionStack, Pose
-from muoscene.flux import EnergyResponse, MulderTable
-from muoscene.model import Hypothesis, Station, expected_map
-from muoscene.site import Site
+from muoscene import pipeline
+from muoscene.config.loader import ConfigError
+from muoscene.flux import EnergyResponse
+from muoscene.model import grid_of
 from muoscene.transport import BELOW_CUTOFF, DEFINED, LOW_ELEVATION, NOT_ACCEPTED, flux_domain
-from muoscene.viz import curves, style
-from muoscene.viz import maps as figure_maps
 
-# ------------------------------------------------------------------ parameters
-
-SITE = {"latitude_deg": 43.35, "longitude_deg": 79.08, "altitude_m": 1150.0}
-GROUND = {
-    "dry_density_g_cm3": 1.60,
-    "water_percent": 15.0,
-    "half_size_m": 100.0,
-    "depth_m": 20.0,
-}  # flat, z = 0
-DETECTORS = [
-    # name     x_m  y_m  height_m  azimuth_deg  tilt_deg  exposure_days   (ENU; height above the ground)
-    ("flat", 0.0, 0.0, 0.5, 0.0, 0.0, 60),
-    ("tilted", 5.0, 0.0, 0.5, 180.0, 60.0, 60),  # looks south, down to 15 degrees below the horizon
-]
-FILM = {"area_cm2": 120.0, "n_films": 6, "tan_max": 1.0, "efficiency": 0.9}
-THRESHOLDS_GEV = (1.0, 0.2)
-SEED = 10
-CHECK_DIRECTIONS = 256
-FIGURES = "figures"  # folder for the figures, under the folder the example is run from; None for none
-
-# ------------------------------------------------------------------ nothing to edit below
-
+CONFIG = pathlib.Path(__file__).resolve().parent / "run.yaml"
+"""The configuration of the example, next to this file."""
 M2_PER_CM2 = 1.0e-4
 DAY_S = 86400.0
 
 
-def film(threshold_gev: float) -> EmulsionStack:
-    return EmulsionStack(**FILM, response=EnergyResponse.threshold(threshold_gev))
+def run(check_directions=None, config=CONFIG):
+    """The scene, one flux table and an ExpectedMap per threshold: (site, scene, poses, tables, maps).
+
+    check_directions   lines of sight per film of the check against Mulder; by default that of
+                       the configuration
+    """
+    computed = pipeline.compute(config, check_directions=check_directions)
+    built = computed.built
+    poses = {placed.name: placed.pose for placed in built.detectors}
+    return built.site, built.scene, poses, computed.tables, computed.maps
 
 
-def run(check_directions=CHECK_DIRECTIONS):
-    """The scene, one flux table and an ExpectedMap per threshold: (site, scene, poses, table, maps)."""
-    site = Site(**SITE)
-    soil = M.loam(GROUND["dry_density_g_cm3"], GROUND["water_percent"])
-    half = GROUND["half_size_m"]
-    ground = G.Ground("ground", [(-half, 0.0), (half, 0.0)], -GROUND["depth_m"], -half, half, soil)
-    scene = site.scene([ground])
-    poses = {name: Pose((x, y, h), azimuth, tilt) for name, x, y, h, azimuth, tilt, _ in DETECTORS}
-    days = {row[0]: row[6] for row in DETECTORS}
-    tables = {}
-    for pose in poses.values():
-        altitude = site.altitude_m + pose.position_m[2]
-        if altitude not in tables:
-            tables[altitude] = MulderTable(altitude, soil.material)
-    maps = {}
-    for threshold in THRESHOLDS_GEV:
-        stations = [
-            Station(name, film(threshold), pose, tables[site.altitude_m + pose.position_m[2]], days[name])
-            for name, pose in poses.items()
-        ]
-        maps[threshold] = expected_map(
-            site,
-            scene,
-            stations,
-            DirectionGrid.square(),
-            Hypothesis.as_built("open sky"),
-            rng=np.random.default_rng(SEED),
-            undefined="mask",
-            check_directions=check_directions,
-        )
-    return site, scene, poses, tables, maps
+def film(name: str, threshold_gev: float):
+    """The detector `name` of the configuration with a threshold of `threshold_gev`."""
+    from muoscene.detectors import EmulsionStack
+
+    configured = pipeline.load(CONFIG).run
+    (row,) = [row for row in configured.detectors if row.name == name]
+    return EmulsionStack.from_config(
+        configured.detector_types[row.type], EnergyResponse.threshold(threshold_gev)
+    )
 
 
-def by_hand(table, threshold_gev: float, pose: Pose, days: float) -> np.ndarray:
+def by_hand(table, threshold_gev: float, expected, name: str, pose) -> np.ndarray:
     """Counts per bin from the table alone: flux × projected area × solid angle × efficiency × time."""
-    detector = film(threshold_gev)
-    lines = detector.lines_of_sight(pose, DirectionGrid.square())
-    shape = DirectionGrid.square().shape
+    detector = film(name, threshold_gev)
+    days = float(expected["exposure_days"].sel(detector=name))
+    grid = grid_of(expected)
+    lines = detector.lines_of_sight(pose, grid, int(expected.attrs["supersample"]))
+    shape = grid.shape
     out = np.zeros(shape[0] * shape[1])
     sine = lines.direction[:, 2]
     good = flux_domain(table, detector.response, sine, np.zeros(len(lines))) == DEFINED
@@ -115,14 +80,13 @@ def by_hand(table, threshold_gev: float, pose: Pose, days: float) -> np.ndarray:
 def checks(site, scene, poses, tables, maps) -> list[tuple[bool, str]]:
     """The known answers of the scene, each with whether it holds and what was found."""
     out = []
-    days = {row[0]: row[6] for row in DETECTORS}
     worst = 0.0
     for threshold, expected in maps.items():
         for name, pose in poses.items():
             status = expected["status"].sel(detector=name).values[0]
             counts = expected["counts"].sel(detector=name).values[0]
             if np.any(status == DEFINED):
-                hand = by_hand(tables[site.altitude_m + pose.position_m[2]], threshold, pose, days[name])
+                hand = by_hand(tables[site.altitude_m + pose.position_m[2]], threshold, expected, name, pose)
                 inside = status == DEFINED
                 worst = max(worst, float(np.max(np.abs(counts[inside] / hand[inside] - 1.0))))
     out.append(
@@ -192,28 +156,23 @@ def report(site, scene, poses, tables, maps) -> list[str]:
     return out
 
 
-def figures(result, folder=FIGURES) -> list[pathlib.Path]:
-    """Write the figures of a run into `folder`: the counts of each film above each threshold, and
-    the flux of the table against the zenith angle above the thresholds. Returns the paths."""
+def figures(result, folder, names=None) -> list[pathlib.Path]:
+    """Write the figures `muoscene plan` writes for this example into `folder`: a sheet of each film
+    above each threshold and, unless `names` limits the films, the flux of the table against the
+    zenith angle. Returns the paths."""
     site, scene, poses, tables, maps = result
-    folder = pathlib.Path(folder)
-    out = []
-    for threshold, expected in maps.items():
-        for name in poses:
-            figure = figure_maps.map_figure(expected, name, "counts")
-            out.append(style.save(figure, folder / f"open_sky_{name}_{threshold:g}GeV.png"))
-    responses = [EnergyResponse.threshold(t) for t in THRESHOLDS_GEV]
-    for n, table in enumerate(tables.values()):
-        name = "open_sky_flux.png" if n == 0 else f"open_sky_flux_{n}.png"
-        out.append(style.save(curves.flux_figure(table, responses), folder / name))
-    return out
+    return pipeline.figures("open_sky", tables, maps, folder, names)
 
 
-def main() -> int:
-    """Run, print the numbers and the checks; 0 when every check holds, 1 otherwise."""
+def main(config=CONFIG) -> int:
+    """Run, print the numbers and the checks; 0 when every check holds, 1 otherwise, 2 for a
+    mistake in the configuration."""
     start = time.perf_counter()
     try:
-        result = run()
+        result = run(config=config)
+    except ConfigError as error:
+        print(error, file=sys.stderr)
+        return 2
     except (ValueError, RuntimeError) as error:
         print(f"open_sky: {error}", file=sys.stderr)
         return 1
@@ -221,9 +180,6 @@ def main() -> int:
     found = checks(*result)
     for holds, text in found:
         print(f"  [{'ok' if holds else 'FAILED'}] {text}")
-    if FIGURES is not None:
-        written = figures(result, FIGURES)
-        print(f"figures: {len(written)} files in {pathlib.Path(FIGURES).resolve()}")
     passed = sum(holds for holds, _ in found)
     print(f"checks passed: {passed} of {len(found)} ({time.perf_counter() - start:.1f} s)")
     return 0 if passed == len(found) else 1

@@ -48,7 +48,9 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+from ..config import at
 from ..materials.composition import Material, Mixture, Soil
+from ..materials.library import from_config as material_from_config
 from .primitives import Body, Box, Cut, Ground, Layer, Structure, pile_grid
 
 BANKS = ("left", "right")
@@ -95,6 +97,11 @@ class Bank:
     rise_m: float
     rise_over_m: float
 
+    @classmethod
+    def from_config(cls, config) -> Bank:
+        """The brow of a configuration (`muoscene.config.schema.Brow`)."""
+        return cls(config.edge_z_m, config.rise_m, config.rise_over_m)
+
     def __post_init__(self) -> None:
         object.__setattr__(self, "edge_z_m", _number(self.edge_z_m, "edge_z_m"))
         object.__setattr__(self, "rise_m", _number(self.rise_m, "rise_m"))
@@ -139,6 +146,25 @@ class Pier:
     pile_pitch_m: float
     material: Material | Mixture | Soil
     density_g_cm3: float | None = None
+
+    @classmethod
+    def from_config(cls, config) -> Pier:
+        """The pier of a configuration (`muoscene.config.schema.Pier`)."""
+        with at("material"):
+            material = material_from_config(config.material)
+        return cls(
+            config.name,
+            config.bank,
+            config.along_m,
+            config.distance_m,
+            tuple(config.cap_m),
+            tuple(config.piles),
+            config.pile_diameter_m,
+            config.pile_length_m,
+            config.pile_pitch_m,
+            material,
+            config.density_g_cm3,
+        )
 
     def __post_init__(self) -> None:
         if not isinstance(self.name, str) or not self.name.strip():
@@ -202,6 +228,38 @@ class Canyon:
     half_length_m: float
     z_bottom_m: float
     niche_m: tuple[float, float, float]
+
+    @classmethod
+    def from_config(cls, config) -> Canyon:
+        """The canyon of a configuration (`muoscene.config.schema.Canyon`): its brows, soil, layers
+        and piers. The niches, the anomalies and the places of the detectors are made from the
+        same configuration by `muoscene.pipeline`, with `niche`, `mount` and `point`."""
+        brows = {}
+        for side in BANKS:
+            with at("brows", side):
+                brows[side] = Bank.from_config(getattr(config.brows, side))
+        with at("soil"):
+            soil = material_from_config(config.soil)
+        layers, piers = [], []
+        for i, layer in enumerate(config.layers):
+            with at("layers", i):
+                layers.append(Layer.from_config(layer))
+        for k, pier in enumerate(config.piers):
+            with at("piers", k):
+                piers.append(Pier.from_config(pier))
+        return cls(
+            floor_z_m=config.floor_z_m,
+            width_m=config.width_m,
+            left=brows["left"],
+            right=brows["right"],
+            soil=soil,
+            layers=tuple(layers),
+            piers=tuple(piers),
+            behind_m=config.behind_m,
+            half_length_m=config.half_length_m,
+            z_bottom_m=config.z_bottom_m,
+            niche_m=tuple(config.niche_m),
+        )
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "floor_z_m", _number(self.floor_z_m, "floor_z_m"))

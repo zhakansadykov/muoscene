@@ -35,6 +35,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ..config.defaults import CHECK_LIMIT as LIMIT
 from ..flux import EnergyResponse
 from ..geometry import Scene
 from ..site import Site
@@ -48,8 +49,6 @@ FIRST_DECADES = 0.5
 FIRST_NODES_PER_DECADE = 240
 """Nodes per decade there: near the cut-off of a sea-level reference the flux falls steeply from
 the threshold."""
-LIMIT = 5.0e-3
-"""Largest deviation of the fast path from the direct one a run accepts: the 0.5 % of the roadmap."""
 
 
 def energy_nodes(

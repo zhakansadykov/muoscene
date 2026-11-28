@@ -1,0 +1,14 @@
+# slab: films under a uniform slab of soil, a scene whose answer is known.
+# Run it from this folder:
+#     muoscene check run.yaml
+#     muoscene plan run.yaml
+# The reference of every field: docs/configuration.md of muoscene.
+
+name: slab
+include: [site.yaml, detectors.yaml]
+
+thresholds_gev: [1.0, 0.2]  # kinetic energy a muon needs at the detector to leave a track; one map for each
+undefined: mask             # bins the reference flux has no number for: mask them, or refuse the run
+seed: 10                    # of the lines of sight on which the run checks itself against Mulder
+hypotheses:
+  - name: slab              # the scene as built

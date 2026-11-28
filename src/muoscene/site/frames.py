@@ -76,6 +76,11 @@ class Site:
             raise ValueError(f"altitude_m must lie within {ALTITUDE_MAX_M:g} m of sea level")
         object.__setattr__(self, "scene_azimuth_deg", self.scene_azimuth_deg % 360.0)
 
+    @classmethod
+    def from_config(cls, config) -> Site:
+        """The site of a configuration (`muoscene.config.schema.Site`)."""
+        return cls(config.latitude_deg, config.longitude_deg, config.altitude_m, config.scene_azimuth_deg)
+
     # ------------------------------------------------------------------ frames
 
     @property
