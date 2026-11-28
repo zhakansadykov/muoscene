@@ -7,6 +7,8 @@ parses arguments and turns exceptions into messages and exit codes.
     build(config)     the site, the scene and the detectors in it, without flux tables
     check(config)     `build`, then what can be checked without Mulder computing a flux
     compute(config)   the flux tables and an `ExpectedMap` for every threshold
+    plan(config)      `compute`, then a run folder: the configuration, the maps, their figures,
+                      a report (`muoscene.provenance`, `muoscene.io.maps`, `muoscene.report`)
 
 Every refusal while building is a `ConfigError` that names the file, the line and the field: the
 objects are built by their `from_config` inside `muoscene.config.at`, and a `ValueError` of a
@@ -33,6 +35,7 @@ Layer 5: may import only `muoscene` modules of layer <= 5 (see `muoscene._layers
 
 from __future__ import annotations
 
+import datetime
 import json
 import math
 import pathlib
@@ -59,12 +62,14 @@ __all__ = [
     "Checked",
     "Computed",
     "Placed",
+    "Planned",
     "build",
     "check",
     "compute",
     "describe",
     "figures",
     "load",
+    "plan",
 ]
 
 CANYON_ROOM = (
@@ -407,6 +412,107 @@ def compute(config, *, check_directions: int | None = None, traced: dict | None 
         expected.attrs["moved_off_edges"] = json.dumps({name: t.moved for name, t in traced.items()})
         maps[threshold] = expected
     return Computed(built, traced, found, maps, time.perf_counter() - start, n_check)
+
+
+@dataclass(frozen=True)
+class Planned:
+    """What `plan` made: the run folder, what was computed, the files written and the time, s."""
+
+    folder: pathlib.Path
+    computed: Computed
+    files: tuple
+    seconds: float
+
+
+def plan(config, *, output=None, figures_too: bool = True, echo=None, command=None) -> Planned:
+    """The maps of a run, their figures and a report, in a new run folder (`muoscene.provenance`).
+
+    config        a path, or what `load` returned
+    output        the folder the run folder is made in; by default `runs` of the current folder
+    figures_too   whether to draw the figures
+    echo          a function given every line to print, such as `print`; the lines also go to
+                  `log.txt` of the folder
+    command       the command line, for `run.json`
+
+    The folder is made only when the maps are computed: a configuration that is wrong or a run
+    that the check against Mulder refuses leaves none. Raises what `compute` raises.
+    """
+    from . import provenance
+    from .io.maps import write_map
+    from .report.markdown import report
+
+    started = _now()
+    lines: list[str] = []
+
+    def say(*texts: str) -> None:
+        for text in texts:
+            lines.append(text)
+            if echo is not None:
+                echo(text)
+
+    loaded = _configured(config)
+    if loaded.private:
+        say("This configuration is marked # PRIVATE-SITE: its run folder holds data of a real object.")
+    built = build(loaded)
+    traced = trace(built)
+    checked = Checked(built, traced, 0.0)
+    say(
+        *describe(checked),
+        "",
+        "Computing; the first run builds the flux tables and compiles Mulder's tables.",
+    )
+    computed = compute(built, traced=traced)
+    say(*bins_without_a_number(computed))
+
+    base = pathlib.Path.cwd() / "runs" if output is None else pathlib.Path(output)
+    folder = provenance.make_folder(base, built.run.name, loaded.sha256, started)
+    written = provenance.write_inputs(folder, loaded)
+    for threshold, expected in computed.maps.items():
+        written.append(write_map(expected, folder / "maps" / f"expected_{threshold:g}GeV.nc"))
+    drawn = figures(built.run.name, computed.tables, computed.maps, folder / "figures") if figures_too else []
+    written += drawn
+    maps = f"{len(computed.maps)} map{'s' if len(computed.maps) > 1 else ''}"
+    say(f"Run folder: {folder}", f"  {maps}, {len(drawn)} figures, report.md, run.json, log.txt")
+    finished = _now()
+    record = provenance.record(
+        loaded,
+        command=command,
+        started=started,
+        finished=finished,
+        tables=computed.tables,
+        written=written,
+        folder=folder,
+    )
+    names = sorted(p.relative_to(folder).as_posix() for p in written)
+    shown = [n for n in names if not n.startswith("figures/")] + ["run.json", "log.txt"]
+    text = report(
+        computed,
+        folder=folder.name,
+        record=record,
+        files=shown,
+        figures=[n for n in names if n.startswith("figures/")],
+    )
+    (folder / "report.md").write_text(text, encoding="utf-8", newline="\n")
+    written.append(folder / "report.md")
+    record = provenance.record(
+        loaded,
+        command=command,
+        started=started,
+        finished=_now(),
+        tables=computed.tables,
+        written=written,
+        folder=folder,
+    )
+    written.append(provenance.write_record(folder, record))
+    say(f"Done in {record['seconds']:.1f} s.")
+    log = folder / "log.txt"
+    log.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    written.append(log)
+    return Planned(folder, computed, tuple(written), record["seconds"])
+
+
+def _now() -> datetime.datetime:
+    return datetime.datetime.now().astimezone()
 
 
 def _table(built: Built, placed: Placed, altitude: float) -> dict:

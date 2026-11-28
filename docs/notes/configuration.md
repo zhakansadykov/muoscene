@@ -1,6 +1,6 @@
 # Configuration and commands
 
-Roadmap task 0.1-11, 28 November 2026. Modules `muoscene.config` (layer 0: `defaults`, `schema`, `loader`), `muoscene.pipeline` and `muoscene.cli` (layer 5); the `from_config` of the objects in their own modules; conventions, revision 7. The reference of every field is `docs/configuration.md`, written from the schema by `scripts/make_config_reference.py`. Every number below comes from the named test of `tests/unit/test_config_*.py`, `test_pipeline.py`, `test_cli.py` or `test_example_*.py`, or from the command next to it.
+Roadmap task 0.1-11, 28 November 2026. Modules `muoscene.config` (layer 0: `defaults`, `schema`, `loader`), `muoscene.pipeline`, `muoscene.provenance`, `muoscene.io.maps`, `muoscene.report.markdown` and `muoscene.cli` (layer 5); the `from_config` of the objects in their own modules; conventions, revision 7. The reference of every field is `docs/configuration.md`, written from the schema by `scripts/make_config_reference.py`. Every number below comes from the named test of `tests/unit/test_config_*.py`, `test_pipeline.py`, `test_provenance.py`, `test_io_maps.py`, `test_cli.py` or `test_example_*.py`, or from the command next to it.
 
 ## What is there
 
@@ -19,6 +19,7 @@ from muoscene import pipeline
 checked = pipeline.check("examples/canyon_demo/run.yaml")
 print("\n".join(pipeline.describe(checked)))
 computed = pipeline.compute("examples/canyon_demo/run.yaml")  # computed.maps[1.0] is an ExpectedMap
+planned = pipeline.plan("examples/canyon_demo/run.yaml", output="runs", echo=print)  # planned.folder
 ```
 
 | Object | Module | What it is |
@@ -28,7 +29,10 @@ computed = pipeline.compute("examples/canyon_demo/run.yaml")  # computed.maps[1.
 | `load`, `Loaded`, `ConfigError` | `config.loader` | a file and its includes to the checked `Run`, the resolved configuration, its hash, the files read, and for every value its file and line |
 | `at` | `config` | marks an error raised while an object is built with the place of the configuration it comes from |
 | `from_config` | `Site`, `materials.library`, `Layer`, `Ground`, `Structure`, `Cut`, `Anomaly`, `Bank`, `Pier`, `Canyon`, `DirectionGrid`, `EmulsionStack`, `Hypothesis` | each object from its part of the configuration; the constructors and their checks are unchanged |
-| `build`, `trace`, `check`, `compute`, `describe`, `figures` | `pipeline` | the objects of a run; its lines of sight as Mulder will get them; the check; the flux tables and the maps; what was read, as text; the figures |
+| `build`, `trace`, `check`, `compute`, `plan`, `describe`, `figures` | `pipeline` | the objects of a run; its lines of sight as Mulder will get them; the check; the flux tables and the maps; all that and a run folder; what was read, as text; the figures |
+| `make_folder`, `write_inputs`, `record` | `provenance` | the run folder: its name, the files of the configuration and the resolved one, `run.json` |
+| `write_map`, `read_map` | `io.maps` | an `ExpectedMap` to NetCDF-4 and back |
+| `report` | `report.markdown` | `report.md` of a run folder |
 | `main` | `cli` | the commands `check` and `plan`, their exit codes |
 
 ## Files of a run
@@ -98,6 +102,12 @@ A detector of `examples/canyon_demo` stands on a wall: its line gives the bank, 
 | The margin of a scene | not in the configuration; a detector outside the bodies and 1 m around them is told so | an option no example needs, with a default that would be written twice |
 | A scene without a ground | allowed (structures in the air, roadmap 0.1-16); it needs `flux.reference_material`, the material the flux tables are entered with; with a ground it is the material of the first ground, in a canyon its soil | — |
 | `run.py` of the examples | stays, shorter: the parameters are in the YAML of the folder, `run()` calls the pipeline on it, the checks of the known answers and the comparison of a niche with pins stay in the script, which prints them and writes no file | gone: the checks of the known answers would have no place |
+| The run folder | `runs/<date>-<time>_<name>_<hash>` under the current folder, another place with `--output`; the time local, the hash the first 8 characters of that of the configuration; a run never writes over another, two in one second get `-2` | the folder of the configuration: a run of an example from the repository would leave files in it; a name without the time: a second run would write over the first |
+| What it holds | the files of the configuration byte for byte, the resolved configuration in one file, the maps, the figures, `report.md`, `run.json` with the versions, the install, the git commit, the command, the times, the hashes of the files read and written, and `log.txt` | — |
+| The git commit | that of the clone muoscene is imported from, read with `git --no-optional-locks`, marked `dirty` when it has changes; null for a wheel, and `install` says what is installed | the commit of the folder of the configuration: it is the program, not the scene, whose version is meant |
+| The file of a map | NetCDF-4 through h5netcdf and h5py; `h5py>=3.12` is a dependency (decided on 28 November 2026): h5netcdf has made it optional since 1.8, and without it `to_netcdf` failed; h5py 3.16.0 (6 March 2026) has wheels for CPython 3.12 to 3.14 on Linux x86_64 and aarch64, macOS arm64 and x86_64, Windows amd64 and arm64 | NetCDF-3 through scipy: no compression, no 64-bit integers, strings as arrays of characters, and h5netcdf among the dependencies for nothing |
+| The report | Markdown: the run, where it stands, the detectors as read, for every threshold the bins with a number and why the others have none, the tracks and the check against Mulder, what every other hypothesis changes, the figures and the files, how to make it again | the drawings of the scene and an HTML report (0.1-12) take the same content and add to it; significance is 0.1-09 |
+| `# PRIVATE-SITE` | a run of such a configuration says so when it starts; its `resolved.yaml` and `report.md` start with the line, so that `scripts/check_private.py` refuses them as it refuses the configuration; `run.json` says `"private": true`. The run is not refused | refuse it: the private workspace of 0.1-16 needs the command |
 
 ## What YAML would read in silence
 
@@ -149,10 +159,38 @@ error in run.yaml, line 5, field "undefined": "refuse"
   In the configuration: raise thresholds_gev, narrow tan_max, or write `undefined: mask` to compute the rest and mark these bins
 ```
 
+## A run folder
+
+`muoscene plan examples/canyon_demo/run.yaml` from an empty folder on the Linux VM: 27 s with the flux tables built and 19 s with them cached, 300 MB of memory; `muoscene check` 0.3 s (command below). The folder, 5.7 MB:
+
+```
+runs/20261128-082239_canyon_demo_ea861d65/
+  report.md                       the report
+  run.json                        versions, install, git commit, command, times, hashes of the files read and written
+  log.txt                         what the command printed
+  config/run.yaml, site.yaml, detectors.yaml   the files as given
+  config/resolved.yaml            the resolved configuration in one file
+  maps/expected_1GeV.nc, maps/expected_0.2GeV.nc   an ExpectedMap per threshold, 1.0 MB each
+  figures/canyon_demo_<detector>_<threshold>GeV.png   a sheet per detector and threshold, twelve
+  figures/canyon_demo_flux_<altitude>m.png            the flux of each of the four tables
+```
+
+```bash
+mkdir /tmp/try && cd /tmp/try && cp <repository>/examples/canyon_demo/*.yaml .
+time muoscene check run.yaml
+time muoscene plan run.yaml
+```
+
+Every map in it carries, besides the attributes of `expected_map`, `run_name`, `configuration_sha256` and `moved_off_edges`, and its `conventions` name revision 7.
+
+## Making a run again
+
+`muoscene plan config/resolved.yaml` of a run folder makes the same maps: the variables bit for bit, the attributes but the time of creation, the same hash of the configuration (`test_the_resolved_configuration_makes_the_same_maps`). The deviations of the check against Mulder may differ by less than 1e-12 when both runs are made in one process, where the flux of Mulder through a local geometry depends by 6e-14 on the calculations before it; from the command line, in two processes, they are the same: on the Mac on 28 November 2026 the run of `examples/canyon_demo` again from its folder gave both maps identical, the check included.
+
 ## Tests and their time
 
-On the Linux VM, with the tables of Mulder compiled: the configuration — `test_config_schema.py`, `test_config_loader.py`, `test_config_errors.py`, 69 tests — 1.7 s; `test_pipeline.py` and `test_cli.py`, 18 tests, 13 s, of which 4 s are the flux tables of the small run and 2.6 s the command in a new interpreter. The tests of the examples run the pipeline on the YAML of their folder instead of the parameters of their script and pass without a change of a number: 15, 6 and 7 tests in 15, 12 and 19 s against 17, 13 and 19 s before.
+On the Linux VM, with the tables of Mulder compiled: the configuration — `test_config_schema.py`, `test_config_loader.py`, `test_config_errors.py`, 69 tests — 2.9 s; `test_pipeline.py`, `test_provenance.py`, `test_io_maps.py` and `test_cli.py`, 29 tests, 20 s, of which 5 s are the flux tables of the small run, shared by the session, and 4 s two commands in a new interpreter. 98 tests in these files, 88 of them new — the 10 tests of `test_cli.py` before checked the stub — in 23 s. The tests of the examples run the pipeline on the YAML of their folder instead of the parameters of their script and pass without a change of a number: 15, 6 and 7 tests in 15, 12 and 19 s against 17, 13 and 19 s before.
 
 ## Not here
 
-The run folder, the file of the maps and the report (`muoscene plan`, second part of this task); the tracks of a detector in the configuration, the command `compare` and the scene of the window (0.1-16); significance (0.1-09); an HTML report and the drawings of a scene (0.1-12); a table of detectors as CSV and the coordinates of a survey (0.2).
+The tracks of a detector in the configuration (a file of tracks, its `theta`, its `ScanFrame`, the area and the dates of the scan), the command `compare` and the scene of the window: roadmap 0.1-16, as keys added to a line of `detectors`, nothing renamed; the margin of a scene, if the window needs it. Significance (0.1-09); an HTML report and the drawings of a scene (0.1-12); the wheel and the examples in it (0.1-14); a table of detectors as CSV and the coordinates of a survey (0.2).

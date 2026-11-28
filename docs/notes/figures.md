@@ -31,25 +31,27 @@ Every function returns a `matplotlib.figure.Figure` attached to no window: nothi
 | Files | PNG at 200 dpi (the JINST manual asks for 150 to 600 dpi), PDF with the fonts embedded as TrueType, SVG with the text as paths; no date inside the file | — |
 | Text on a figure | detector, hypothesis, energy response, exposure, area and efficiency, where the normal points, altitude, number of tracks; in the footer the versions of muoscene, Mulder and Calzone, the date of the map, the transport and the check of the fast path against Mulder. `annotate=False` leaves them out for a figure whose caption carries them | — |
 | Tests | what is drawn is read back from the figure: the array of the mesh against the map, the bins of every reason, the lines of the legend, the texts | pixels: fonts and antialiasing differ between systems |
-| Where the examples write | the folder `figures` under the folder an example is run from (`FIGURES` at the top of `run.py`; None writes none); `.gitignore` keeps `figures/` at the root and in the examples out of git | the folder of the example: a run from the repository would leave files in it |
+| Where the examples write | the folder `figures` of the run folder that `muoscene plan` makes, with the maps and the report (roadmap 0.1-11, 28 November 2026): a sheet of every detector above every threshold and the flux of every table; `pipeline.figures` draws them, and the `figures` of each `run.py` calls it. Until 0.1-11 the examples wrote into `figures` under the folder they were run from (`FIGURES` at the top of `run.py`); `.gitignore` still keeps `/figures/` and `/examples/*/figures/` out of git | the folder of the example: a run from the repository would leave files in it |
 
 ## What the examples write
 
+`muoscene plan run.yaml` of an example writes into the folder `figures` of its run folder (`docs/notes/configuration.md`):
+
 | Example | Files | Content |
 |---|---|---|
-| `examples/open_sky` | `open_sky_<film>_<threshold>GeV.png` (4), `open_sky_flux.png` | the counts of each film above 1 and 0.2 GeV; the flux of the table at 1150.5 m against the zenith angle |
-| `examples/slab` | `slab_<depth>_<threshold>GeV.png` (6) | a sheet of each film: counts, opacity, transmission |
-| `examples/canyon_demo` | `canyon_demo_<detector>_<threshold>GeV.png` (12) | a sheet of each detector: counts, opacity and transmission without the anomalies, the ratios void / none and decompaction / none |
+| `examples/open_sky` | `open_sky_<film>_<threshold>GeV.png` (4), `open_sky_flux.png` | a sheet of each film above 1 and 0.2 GeV: counts, opacity and transmission, which are zero and one under the open sky; the flux of the table at 1150.5 m against the zenith angle |
+| `examples/slab` | `slab_<depth>_<threshold>GeV.png` (6), `slab_flux_<altitude>m.png` (3) | a sheet of each film: counts, opacity, transmission; the flux of each table |
+| `examples/canyon_demo` | `canyon_demo_<detector>_<threshold>GeV.png` (12), `canyon_demo_flux_<altitude>m.png` (4) | a sheet of each detector: counts, opacity and transmission without the anomalies, the ratios void / none and decompaction / none; the flux of each table |
 
-Commands, from an empty folder outside the repository (the figures go to `figures/` there):
+Commands, from an empty folder outside the repository (the run folder goes to `runs/` there):
 
 ```bash
-python <repository>/examples/open_sky/run.py
-python <repository>/examples/slab/run.py
-python <repository>/examples/canyon_demo/run.py
+cp <repository>/examples/open_sky/*.yaml . && muoscene plan run.yaml
 ```
 
-The two figures in `docs/img` are copies of what these commands write: `canyon_demo_L12n_1GeV.png` and `open_sky_flux.png`.
+and the same for `slab` and `canyon_demo`.
+
+The two figures in `docs/img` are copies of what `muoscene plan` writes for `canyon_demo` and `open_sky`: `canyon_demo_L12n_1GeV.png` and `open_sky_flux.png`.
 
 ![The sheet of L12n above 1 GeV](../img/canyon_demo_L12n_1GeV.png)
 

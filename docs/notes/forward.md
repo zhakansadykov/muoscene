@@ -66,7 +66,7 @@ A horizontal film in the niche of the pier at 1150 m, 1324 bins in its acceptanc
 
 Variables of the conventions: `solid_angle_sr`, `opacity_gcm2`, `counts`, `transmission`, `reference`, `zenith_deg`, `azimuth_deg`. Added: `accepted_solid_angle_sr`, `status`, `open_sky_status` (detector, ty, tx) and `exposure_days` (detector); the bin edges are the coordinates `tx_edges` and `ty_edges`, from which `grid_of` makes the `DirectionGrid`. `zenith_deg` and `azimuth_deg` are those of the bin centre on the side of the normal: above 90° the centre looks below the horizon, and the counts of the bin come from its lines of sight above it. `opacity_gcm2` is the matter, Σ w_m X_m, without the air term.
 
-Attributes: versions of muoscene, Mulder and Calzone; creation time; `undefined`; the site; `stations` (detector, energy response, pose, exposure, table) and `hypotheses` as JSON; `check_seed`, `check_directions`, `fast_vs_direct` (per detector: mean, rms and largest deviation, where the largest is, the limit) and `fast_vs_direct_max`. The configuration hash and the file come with roadmap 0.1-11.
+Attributes: versions of muoscene, Mulder and Calzone; creation time; `undefined`; the site; `stations` (detector, energy response, pose, exposure, table) and `hypotheses` as JSON; `check_seed`, `check_directions`, `fast_vs_direct` (per detector: mean, rms and largest deviation, where the largest is, the limit) and `fast_vs_direct_max`. `muoscene.pipeline` adds `run_name`, `configuration_sha256` — the hash of the resolved configuration — and `moved_off_edges`, the lines of sight of every detector moved off an edge of a mesh, as JSON; `muoscene.io.maps` writes a map to NetCDF-4 and reads it back (roadmap 0.1-11, `docs/notes/configuration.md`).
 
 ## Against Mulder
 
@@ -126,7 +126,7 @@ Whether 928 tracks are seen is the business of roadmap 0.1-09.
 
 ## Not here
 
-Significance, χ² and exposure to kσ (roadmap 0.1-09); configuration, the run folder and NetCDF (0.1-11); figures (0.1-12); scattering in maps, the geomagnetic field in maps — a table with a date holds one azimuth and is refused — and systematic variants (0.3); the open sky below the cut-off (0.1-05b).
+Significance, χ² and exposure to kσ (roadmap 0.1-09); figures (0.1-12); scattering in maps, the geomagnetic field in maps — a table with a date holds one azimuth and is refused — and systematic variants (0.3); the open sky below the cut-off (0.1-05b).
 
 ## Run on another machine
 

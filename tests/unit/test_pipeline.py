@@ -11,7 +11,7 @@ import pathlib
 
 import numpy as np
 import pytest
-from conftest import DETECTORS, RUN
+from conftest import DETECTORS, RUN, SITE
 
 from muoscene import pipeline
 from muoscene.config.loader import ConfigError
@@ -64,15 +64,12 @@ def test_an_exposure_by_dates(small_run):
 
 
 @pytest.fixture(scope="module")
-def computed(tmp_path_factory):
+def computed(tmp_path_factory, flux_cache):
     folder = tmp_path_factory.mktemp("small")
-    for name, text in (("run.yaml", RUN), ("detectors.yaml", DETECTORS)):
+    for name, text in (("run.yaml", RUN), ("site.yaml", SITE), ("detectors.yaml", DETECTORS)):
         (folder / name).write_text(text, encoding="utf-8")
-    from conftest import SITE
-
-    (folder / "site.yaml").write_text(SITE, encoding="utf-8")
     with pytest.MonkeyPatch.context() as patch:
-        patch.setenv("MUOSCENE_CACHE", str(tmp_path_factory.mktemp("cache")))
+        patch.setenv("MUOSCENE_CACHE", flux_cache)
         return pipeline.compute(folder / "run.yaml")
 
 
@@ -113,9 +110,9 @@ def test_the_figures_of_a_run(computed, tmp_path):
     assert all(p.stat().st_size > 10_000 for p in written)
 
 
-def test_a_refused_check_names_the_detector(small_run, monkeypatch, tmp_path):
+def test_a_refused_check_names_the_detector(small_run, monkeypatch, flux_cache):
     """A refusal of `expected_map` that names a station is placed at its line."""
-    monkeypatch.setenv("MUOSCENE_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("MUOSCENE_CACHE", flux_cache)
     path = small_run(run=RUN.replace("undefined: mask", "undefined: refuse").replace("[1.0]", "[0.2]"))
     with pytest.raises(
         ConfigError,

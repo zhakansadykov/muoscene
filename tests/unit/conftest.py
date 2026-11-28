@@ -49,6 +49,12 @@ detectors:
 """
 
 
+@pytest.fixture(scope="session")
+def flux_cache(tmp_path_factory) -> str:
+    """A folder of flux tables shared by the tests of a session that compute the small run."""
+    return str(tmp_path_factory.mktemp("flux_cache"))
+
+
 @pytest.fixture
 def small_run(tmp_path):
     """A function that writes the small run and returns the path of its `run.yaml`.

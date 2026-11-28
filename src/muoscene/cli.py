@@ -104,7 +104,10 @@ def main(argv=None) -> int:
     from muoscene.config.loader import ConfigError
 
     try:
-        return _check(args) if args.command == "check" else _plan(args)
+        try:
+            return _check(args) if args.command == "check" else _plan(args)
+        finally:
+            sys.stdout.flush()  # what was printed comes before a message, also through a pipe
     except ConfigError as error:
         if args.debug:
             raise
@@ -142,8 +145,14 @@ def _check(args) -> int:
 
 
 def _plan(args) -> int:
-    print("muoscene plan: comes with the second part of roadmap task 0.1-11", file=sys.stderr)
-    return 2
+    from muoscene import pipeline
+
+    command = ["muoscene", "plan", *sys.argv[2:]] if sys.argv[1:2] == ["plan"] else None
+    print(f"muoscene plan {args.config}")
+    pipeline.plan(
+        args.config, output=args.output, figures_too=not args.no_figures, echo=print, command=command
+    )
+    return 0
 
 
 if __name__ == "__main__":
