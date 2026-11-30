@@ -1,8 +1,11 @@
 """Command-line interface: `muoscene check` and `muoscene plan`.
 
-    muoscene check RUN.yaml [--flux]     check a configuration: the files, every object, the scene,
-                                         where every detector stands and its lines of sight; with
-                                         --flux also the flux tables and which bins have no number
+    muoscene check RUN.yaml [--flux] [--draw]
+                                         check a configuration: the files, every object, the scene,
+                                         where every detector stands, its lines of sight and what it
+                                         looks through; with --flux also the flux tables and which
+                                         bins have no number; with --draw also the scene in plan and
+                                         in section, into scene/ of the current folder
     muoscene plan RUN.yaml [--output FOLDER] [--no-figures]
                                          the expected maps, their figures and a report, in a run folder
     muoscene --version
@@ -26,6 +29,7 @@ Layer 5.
 """
 
 import argparse
+import pathlib
 import sys
 
 from muoscene import __version__
@@ -71,6 +75,11 @@ def parser() -> argparse.ArgumentParser:
     check.add_argument("config", help="the configuration of the run (run.yaml)")
     check.add_argument(
         "--flux", action="store_true", help="also build the flux tables and say which bins have no number"
+    )
+    check.add_argument(
+        "--draw",
+        action="store_true",
+        help="also draw the scene in plan and in section with the detectors, into scene/ of this folder",
     )
     plan = sub.add_parser("plan", help=COMMANDS["plan"], parents=[debug], description=COMMANDS["plan"])
     plan.add_argument("config", help="the configuration of the run (run.yaml)")
@@ -135,11 +144,16 @@ def main(argv=None) -> int:
 def _check(args) -> int:
     from muoscene import pipeline
 
-    print(f"muoscene check {args.config}" + (" --flux" if args.flux else ""))
+    print(
+        f"muoscene check {args.config}" + (" --flux" if args.flux else "") + (" --draw" if args.draw else "")
+    )
     checked = pipeline.check(args.config, flux=args.flux)
     print("\n".join(pipeline.describe(checked)))
     if checked.computed is not None:
         print("\n".join(pipeline.bins_without_a_number(checked.computed)))
+    if args.draw:  # into scene/ of the current folder, written over at every check: no run folder here
+        for path in pipeline.scene_figures(checked.built, pathlib.Path("scene")):
+            print(f"Scene drawn: {path}")
     print(f"check passed in {checked.seconds:.1f} s")
     return 0
 

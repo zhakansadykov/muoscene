@@ -9,6 +9,7 @@ parses arguments and turns exceptions into messages and exit codes.
     compute(config)   the flux tables and an `ExpectedMap` for every threshold
     plan(config)      `compute`, then a run folder: the configuration, the maps, their figures,
                       a report (`muoscene.provenance`, `muoscene.io.maps`, `muoscene.report`)
+    scene_figures     the scene in plan and in section with the detectors (`muoscene.viz.scene`)
 
 Every refusal while building is a `ConfigError` that names the file, the line and the field: the
 objects are built by their `from_config` inside `muoscene.config.at`, and a `ValueError` of a
@@ -28,6 +29,11 @@ What is done here and not by the objects:
   will be given them (`Scene.traced_lines`). That refuses a point outside the scene or on a
   boundary, a line cut by the limits of the model or grazing a face at an edge, and names the
   detector; it also counts the lines moved off an edge of a mesh, which every map records;
+- for every detector, what it looks through: its lines of sight scanned once through the scene
+  as built, and for every solid body the number of its accepted bins with a line through that
+  body, and the number of bins with no line through any — the open sky. Every map records the
+  first as `bodies_in_view` (conventions, revision 8; decided on 30 November 2026, roadmap
+  0.1-12); `describe` and the report say it in words;
 - the attributes of a map that need the configuration: its hash and its name.
 
 Layer 5: may import only `muoscene` modules of layer <= 5 (see `muoscene._layers`).
@@ -51,6 +57,7 @@ from .config import at
 from .config.loader import ConfigError, Loaded, load
 from .detectors import DirectionGrid, EmulsionStack, Pose
 from .flux import EnergyResponse, MulderTable
+from .geometry.pathtable import SOLID as SOLID_KINDS
 from .geometry.pathtable import PathTable
 from .geometry.primitives import BODIES_FROM_CONFIG
 from .io.tracks import _days as exposure_from_dates
@@ -70,6 +77,7 @@ __all__ = [
     "figures",
     "load",
     "plan",
+    "scene_figures",
 ]
 
 CANYON_ROOM = (
@@ -150,11 +158,22 @@ class Built:
 
 @dataclass(frozen=True)
 class Traced:
-    """The lines of sight of one detector as Mulder is given them."""
+    """The lines of sight of one detector as Mulder is given them, and what they look through.
+
+    n_lines    lines of sight
+    moved      of them, moved off an edge of a mesh
+    inside     the body the detector stands in
+    bins       accepted bins
+    open_sky   of them, bins with no line of sight through a solid body
+    in_view    for every solid body of the scene, the accepted bins with a line through it
+    """
 
     n_lines: int
     moved: int
     inside: str
+    bins: int = 0
+    open_sky: int = 0
+    in_view: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -291,8 +310,9 @@ def trace(built: Built) -> dict:
     """The lines of sight of every detector through the grid as Mulder will be given them.
 
     Returns a `Traced` by name: the number of lines, how many are moved off an edge of a mesh,
-    the body the detector stands in. Raises `ConfigError` at the detector whose lines the scene
-    refuses (`Scene.traced_lines`), and at the hypothesis that names a body the scene has not.
+    the body the detector stands in, and what its bins look through — one scan of its lines
+    through the scene as built, 0.1 s for 20 000 lines. Raises `ConfigError` at the detector whose
+    lines the scene refuses (`Scene.traced_lines`), and at the hypothesis that names a body the scene has not.
     """
     run, site, scene = built.run, built.site, built.scene
     out = {}
@@ -316,7 +336,8 @@ def trace(built: Built) -> dict:
                 text = text.split(" m:")[0] + " m, the bodies and 1 m around them: move the detector inside,"
                 text += " or extend a body"
             raise built.loaded.error_from(ValueError(text), placed.path) from None
-        out[placed.name] = Traced(len(lines), int(np.count_nonzero(moved)), inside)
+        bins, open_sky, in_view = _in_view(site.scan(scene, placed.position_m, lines.direction), lines)
+        out[placed.name] = Traced(len(lines), int(np.count_nonzero(moved)), inside, bins, open_sky, in_view)
     paths = PathTable(
         scene.table_bodies, np.zeros(3), np.array([0.0, 0.0, 1.0]), np.zeros(len(scene.table_bodies))
     )
@@ -325,6 +346,16 @@ def trace(built: Built) -> dict:
     except ValueError as error:
         raise _named_error(built, error) from None
     return out
+
+
+def _in_view(paths, lines) -> tuple[int, int, dict]:
+    """Accepted bins, those that see the open sky, and for every solid body those that look through it."""
+    solid = [i for i, body in enumerate(paths.bodies) if body.kind in SOLID_KINDS]
+    through = paths.length_m[:, solid] > 0
+    bins = np.unique(lines.bin)
+    hit = {paths.bodies[i].name: int(np.unique(lines.bin[through[:, k]]).size) for k, i in enumerate(solid)}
+    matter = np.unique(lines.bin[through.any(axis=1)]).size if solid else 0
+    return int(bins.size), int(bins.size - matter), hit
 
 
 def check(config, *, flux: bool = False) -> Checked:
@@ -410,6 +441,7 @@ def compute(config, *, check_directions: int | None = None, traced: dict | None 
         expected.attrs["run_name"] = run.name
         expected.attrs["configuration_sha256"] = built.loaded.sha256
         expected.attrs["moved_off_edges"] = json.dumps({name: t.moved for name, t in traced.items()})
+        expected.attrs["bodies_in_view"] = json.dumps({name: t.in_view for name, t in traced.items()})
         maps[threshold] = expected
     return Computed(built, traced, found, maps, time.perf_counter() - start, n_check)
 
@@ -469,7 +501,11 @@ def plan(config, *, output=None, figures_too: bool = True, echo=None, command=No
     written = provenance.write_inputs(folder, loaded)
     for threshold, expected in computed.maps.items():
         written.append(write_map(expected, folder / "maps" / f"expected_{threshold:g}GeV.nc"))
-    drawn = figures(built.run.name, computed.tables, computed.maps, folder / "figures") if figures_too else []
+    drawn = (
+        figures(built.run.name, computed.tables, computed.maps, folder / "figures", built=built)
+        if figures_too
+        else []
+    )
     written += drawn
     maps = f"{len(computed.maps)} map{'s' if len(computed.maps) > 1 else ''}"
     say(f"Run folder: {folder}", f"  {maps}, {len(drawn)} figures, report.md, run.json, log.txt")
@@ -539,12 +575,14 @@ def _named_error(built: Built, error: ValueError) -> ConfigError:
     return built.loaded.error_from(error)
 
 
-def figures(name: str, tables: dict, maps: dict, folder, names=None) -> list:
+def figures(name: str, tables: dict, maps: dict, folder, names=None, *, built: Built | None = None) -> list:
     """Write the figures of a run into `folder` and return their paths.
 
     name     the name of the run, the start of the name of every file
     tables   the flux tables by altitude, maps the `ExpectedMap` by threshold (`Computed`)
     names    the detectors to draw; by default all of them, and then also the flux of every table
+    built    the objects of the run: when given, the plan and the section of its scene come first
+             (`scene_figures`)
 
     For every threshold and detector a sheet of `muoscene.viz.maps.sheet_figure` — counts,
     opacity and transmission under the first hypothesis, the ratio of the counts under each other
@@ -557,7 +595,7 @@ def figures(name: str, tables: dict, maps: dict, folder, names=None) -> list:
     from .viz import maps as figure_maps
 
     folder = pathlib.Path(folder)
-    out = []
+    out = [] if built is None else scene_figures(built, folder)
     for threshold, expected in maps.items():
         drawn = [str(d) for d in expected["detector"].values] if names is None else list(names)
         for detector in drawn:
@@ -569,6 +607,40 @@ def figures(name: str, tables: dict, maps: dict, folder, names=None) -> list:
         for altitude, table in tables.items():
             file = f"{name}_flux.png" if len(tables) == 1 else f"{name}_flux_{altitude:g}m.png"
             out.append(style.save(curves.flux_figure(table, responses), folder / file))
+    return out
+
+
+def markers(built: Built) -> tuple:
+    """The detectors of a run as `muoscene.viz.scene` draws them: name, pose and acceptance."""
+    from .viz.scene import Marker
+
+    return tuple(Marker(placed.name, placed.pose, placed.kind.tan_max) for placed in built.detectors)
+
+
+SCENE_VIEWS = ("plan", "section")
+"""The drawings of a scene, `<name of the run>_scene_<view>.png`."""
+
+
+def scene_figures(built: Built, folder) -> list:
+    """Draw the scene of a run in plan and in section with its detectors into `folder`; returns the paths.
+
+    The files are `<name>_scene_plan.png` and `<name>_scene_section.png`; they are drawn from the
+    scene as built and the poses of the detectors (`muoscene.viz.scene`), and their footer names
+    the configuration and, for one marked `# PRIVATE-SITE`, says so. About 1 s for a canyon.
+    """
+    from .provenance import PRIVATE_MARKER
+    from .viz import scene, style
+
+    folder = pathlib.Path(folder)
+    loaded = built.loaded
+    footer = [f"run {built.run.name} · configuration {loaded.sha256[:12]}"]
+    if loaded.private:
+        footer.insert(0, f"{PRIVATE_MARKER}: a scene of a real object, keep it out of the repository")
+    drawn = markers(built)
+    out = []
+    for view, draw in zip(SCENE_VIEWS, (scene.plan_figure, scene.section_figure), strict=True):
+        figure = draw(built.site, built.scene, drawn, title=built.run.name, footer=footer)
+        out.append(style.save(figure, folder / f"{built.run.name}_scene_{view}.png"))
     return out
 
 
@@ -634,6 +706,14 @@ def describe(checked: Checked | Computed) -> list[str]:
         "  (azimuth and tilt of the normal, degrees; lowest: lowest elevation of the cone; moved: lines of"
         " sight moved off an edge of a mesh by a few nanometres)"
     )
+    lines.append(
+        "What every detector looks through, in bins of its map (a bin may look through several bodies):"
+    )
+    for placed in built.detectors:
+        traced = checked.traced.get(placed.name)
+        bodies = sorted(((n, body) for body, n in traced.in_view.items() if n), key=lambda item: -item[0])
+        through = ", ".join(f"{body} {n}" for n, body in bodies) or "nothing"
+        lines.append(f"  {placed.name:10} {traced.bins} bins: open sky {traced.open_sky}; {through}")
     lines.append(
         f"Hypotheses: {', '.join(built.hypotheses.names)}. Thresholds: "
         f"{', '.join(f'{t:g}' for t in run.thresholds_gev)} GeV; bins without a flux: {run.undefined}"

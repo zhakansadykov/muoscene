@@ -8,6 +8,7 @@ A person who does not write code copies the folder of an example, changes a line
 
 ```bash
 muoscene check run.yaml     # the files, every object, the scene, where every detector stands, its lines of sight
+muoscene check run.yaml --draw   # the same, and the scene in plan and in section into scene/ (roadmap 0.1-12)
 muoscene plan run.yaml      # the maps, their figures and a report, in a run folder
 ```
 
@@ -173,6 +174,8 @@ runs/20261128-082239_canyon_demo_ea861d65/
   maps/expected_1GeV.nc, maps/expected_0.2GeV.nc   an ExpectedMap per threshold, 1.0 MB each
   figures/canyon_demo_<detector>_<threshold>GeV.png   a sheet per detector and threshold, twelve
   figures/canyon_demo_flux_<altitude>m.png            the flux of each of the four tables
+  figures/canyon_demo_scene_plan.png, figures/canyon_demo_scene_section.png
+                                                      the scene in plan and in section (roadmap 0.1-12)
 ```
 
 ```bash
