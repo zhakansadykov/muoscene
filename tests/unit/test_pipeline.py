@@ -80,7 +80,7 @@ def test_the_maps_of_a_run(computed):
     assert expected.attrs["configuration_sha256"] == computed.built.loaded.sha256
     assert expected.attrs["run_name"] == "small"
     assert json.loads(expected.attrs["moved_off_edges"]) == {"sky": 0, "low": 0}
-    assert expected.attrs["conventions"] == "muoscene docs/conventions.md, revision 7"
+    assert expected.attrs["conventions"] == "muoscene docs/conventions.md, revision 8"
     assert expected.attrs["check_seed"] == 3 and expected.attrs["supersample"] == 2
     checks = json.loads(expected.attrs["fast_vs_direct"])
     assert all(c["compared"] and c["n_directions"] == 8 and c["max"] < 5e-3 for c in checks.values())
