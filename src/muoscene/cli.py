@@ -6,8 +6,10 @@
                                          looks through; with --flux also the flux tables and which
                                          bins have no number; with --draw also the scene in plan and
                                          in section, into scene/ of the current folder
-    muoscene plan RUN.yaml [--output FOLDER] [--no-figures]
-                                         the expected maps, their figures and a report, in a run folder
+    muoscene plan RUN.yaml [--output FOLDER] [--no-figures] [--strings FILE]
+                                         the expected maps, their figures and a report, in a run
+                                         folder; the report is report.html, which opens in a browser,
+                                         and report.md; --strings gives its texts in another language
     muoscene --version
 
 `python -m muoscene` does the same where the command `muoscene` is not on the path, as often on
@@ -89,6 +91,11 @@ def parser() -> argparse.ArgumentParser:
         help="where the run folder is made; by default runs/ in the current folder",
     )
     plan.add_argument("--no-figures", action="store_true", help="write no figures")
+    plan.add_argument(
+        "--strings",
+        metavar="FILE",
+        help="a file of the texts of the report in another language (muoscene.report.strings)",
+    )
     for name in LATER:
         later = sub.add_parser(name, parents=[debug])
         later.add_argument("config", nargs="?")
@@ -111,6 +118,7 @@ def main(argv=None) -> int:
         )
         return 2
     from muoscene.config.loader import ConfigError
+    from muoscene.report.strings import StringsError
 
     try:
         try:
@@ -121,6 +129,11 @@ def main(argv=None) -> int:
         if args.debug:
             raise
         print(error, file=sys.stderr)
+        return 2
+    except StringsError as error:
+        if args.debug:
+            raise
+        print(f"muoscene {args.command}: a file of strings: {error}", file=sys.stderr)
         return 2
     except RuntimeError as error:
         if args.debug:
@@ -164,7 +177,12 @@ def _plan(args) -> int:
     command = ["muoscene", "plan", *sys.argv[2:]] if sys.argv[1:2] == ["plan"] else None
     print(f"muoscene plan {args.config}")
     pipeline.plan(
-        args.config, output=args.output, figures_too=not args.no_figures, echo=print, command=command
+        args.config,
+        output=args.output,
+        figures_too=not args.no_figures,
+        echo=print,
+        command=command,
+        strings=args.strings,
     )
     return 0
 

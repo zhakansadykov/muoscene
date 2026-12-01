@@ -446,6 +446,10 @@ def compute(config, *, check_directions: int | None = None, traced: dict | None 
     return Computed(built, traced, found, maps, time.perf_counter() - start, n_check)
 
 
+STRINGS_FILE = "report_strings.yaml"
+"""The name of the copy of a file of strings in `config/` of a run folder."""
+
+
 @dataclass(frozen=True)
 class Planned:
     """What `plan` made: the run folder, what was computed, the files written and the time, s."""
@@ -456,10 +460,12 @@ class Planned:
     seconds: float
 
 
-def plan(config, *, output=None, figures_too: bool = True, echo=None, command=None) -> Planned:
+def plan(config, *, output=None, figures_too: bool = True, echo=None, command=None, strings=None) -> Planned:
     """The maps of a run, their figures and a report, in a new run folder (`muoscene.provenance`).
 
     config        a path, or what `load` returned
+    strings       a file of the texts of the report in another language (`muoscene.report.strings`),
+                  or None for English; read before anything is computed
     output        the folder the run folder is made in; by default `runs` of the current folder
     figures_too   whether to draw the figures
     echo          a function given every line to print, such as `print`; the lines also go to
@@ -467,11 +473,17 @@ def plan(config, *, output=None, figures_too: bool = True, echo=None, command=No
     command       the command line, for `run.json`
 
     The folder is made only when the maps are computed: a configuration that is wrong or a run
-    that the check against Mulder refuses leaves none. Raises what `compute` raises.
+    that the check against Mulder refuses leaves none. Raises what `compute` raises, and
+    `report.strings.StringsError` for a file of strings the report cannot use.
+
+    The report is written twice from one content (`muoscene.report.content`): `report.html`, one
+    file with its figures inside that opens in a browser, and `report.md`; the last line printed
+    names the first (roadmap 0.1-12).
     """
     from . import provenance
     from .io.maps import write_map
-    from .report.markdown import report
+    from .report import content, html, markdown
+    from .report.strings import Strings
 
     started = _now()
     lines: list[str] = []
@@ -482,9 +494,12 @@ def plan(config, *, output=None, figures_too: bool = True, echo=None, command=No
             if echo is not None:
                 echo(text)
 
+    texts = strings if isinstance(strings, Strings) else Strings(strings)
     loaded = _configured(config)
     if loaded.private:
         say("This configuration is marked # PRIVATE-SITE: its run folder holds data of a real object.")
+    if texts.path is not None and texts.missing:
+        say(f"{len(texts.missing)} texts of the report are not in {texts.path.name}: they stay in English.")
     built = build(loaded)
     traced = trace(built)
     checked = Checked(built, traced, 0.0)
@@ -507,8 +522,12 @@ def plan(config, *, output=None, figures_too: bool = True, echo=None, command=No
         else []
     )
     written += drawn
+    if texts.path is not None:  # the texts of the report go with the run, to make it again as it was
+        copy = folder / "config" / STRINGS_FILE
+        copy.write_bytes(texts.data)
+        written.append(copy)
     maps = f"{len(computed.maps)} map{'s' if len(computed.maps) > 1 else ''}"
-    say(f"Run folder: {folder}", f"  {maps}, {len(drawn)} figures, report.md, run.json, log.txt")
+    say(f"Run folder: {folder}", f"  {maps}, {len(drawn)} figures, report.html, report.md, run.json, log.txt")
     finished = _now()
     record = provenance.record(
         loaded,
@@ -520,16 +539,23 @@ def plan(config, *, output=None, figures_too: bool = True, echo=None, command=No
         folder=folder,
     )
     names = sorted(p.relative_to(folder).as_posix() for p in written)
-    shown = [n for n in names if not n.startswith("figures/")] + ["run.json", "log.txt"]
-    text = report(
+    shown = [n for n in names if not n.startswith("figures/")] + [
+        "report.html",
+        "report.md",
+        "run.json",
+        "log.txt",
+    ]
+    made = content.build(
         computed,
         folder=folder.name,
         record=record,
         files=shown,
         figures=[n for n in names if n.startswith("figures/")],
+        strings=texts,
     )
-    (folder / "report.md").write_text(text, encoding="utf-8", newline="\n")
-    written.append(folder / "report.md")
+    for name, text in (("report.md", markdown.render(made)), ("report.html", html.render(made, folder))):
+        (folder / name).write_text(text, encoding="utf-8", newline="\n")
+        written.append(folder / name)
     record = provenance.record(
         loaded,
         command=command,
@@ -540,7 +566,7 @@ def plan(config, *, output=None, figures_too: bool = True, echo=None, command=No
         folder=folder,
     )
     written.append(provenance.write_record(folder, record))
-    say(f"Done in {record['seconds']:.1f} s.")
+    say(f"Done in {record['seconds']:.1f} s.", f"Open the report: {folder / 'report.html'}")
     log = folder / "log.txt"
     log.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     written.append(log)

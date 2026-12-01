@@ -59,6 +59,7 @@ def test_the_run_folder(planned):
         "figures/small_sky_1GeV.png",
         "log.txt",
         "maps/expected_1GeV.nc",
+        "report.html",
         "report.md",
         "run.json",
     ]
@@ -98,7 +99,8 @@ def test_the_report(planned):
     text = (planned.folder / "report.md").read_text(encoding="utf-8")
     loaded = planned.computed.built.loaded
     assert text.startswith("# Run small\n") and f"`{loaded.sha256}`" in text
-    for head in ("## Where the run stands", "## Detectors", "## Maps", "### Above 1 GeV", "## Hypotheses"):
+    heads = ("## The scene", "## The detectors at a glance", "### sky", "## How far the numbers hold")
+    for head in (*heads, "## All the numbers", "## Files and versions", "## Make it again"):
         assert head in text, head
     assert re.search(
         r"\| low \| film \| 5.00 \| 0.00 \| -2.00 \| 1148.0 \| 0 \| 0 \| 0 \| 30 \| ground \| 60 \| 0 \|",

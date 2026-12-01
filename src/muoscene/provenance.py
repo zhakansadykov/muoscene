@@ -3,15 +3,19 @@
 `muoscene plan` writes one folder per run (decided on 28 November 2026, roadmap 0.1-11):
 
     runs/<date>-<time>_<name>_<hash>/
-        report.md      what was computed and what it says (`muoscene.report.markdown`)
+        report.html    what was computed and what it says, one file with its figures inside that
+                       opens in a browser (`muoscene.report.html`; roadmap 0.1-12)
+        report.md      the same in Markdown (`muoscene.report.markdown`)
         run.json       versions of muoscene, Python, Mulder, Calzone and the other packages; how
                        muoscene was installed and its git commit; the command; the times; the hash
                        of the configuration and the SHA-256 of every file read; the seed; the keys
                        of the flux tables; the SHA-256 of every file written
         config/        the files of the configuration as given, byte for byte, in their folders,
-                       and `resolved.yaml`: the resolved configuration in one file
+                       and `resolved.yaml`: the resolved configuration in one file; with
+                       `--strings`, `report_strings.yaml`: the texts the report was written in
         maps/          `expected_<threshold>GeV.nc`, an `ExpectedMap` per threshold (`muoscene.io.maps`)
-        figures/       the figures of the maps and of the flux tables (`muoscene.pipeline.figures`)
+        figures/       the scene in plan and in section, the figures of the maps and of the flux
+                       tables (`muoscene.pipeline.figures`)
         log.txt        what the command printed
 
 The folder is made under `runs/` of the current folder unless another place is given; its name
@@ -23,8 +27,9 @@ part, the first 8 characters of the hash of its configuration. Two runs within o
 `muoscene plan config/resolved.yaml` of a run folder makes the same maps again: the same values,
 the same hash of the configuration, another time of creation (`tests/unit/test_provenance.py`).
 A configuration marked `# PRIVATE-SITE` gives a folder whose `resolved.yaml` and `report.md`
-start with that line, so that `scripts/check_private.py` refuses them as it refuses the
-configuration, and whose `run.json` says `"private": true`.
+start with that line and whose `report.html` holds it alone on its second line, so that
+`scripts/check_private.py` refuses them as it refuses the configuration, and whose `run.json`
+says `"private": true`.
 
 The git commit is that of the source tree muoscene is imported from, when it is a clone, read
 with `git --no-optional-locks`; a commit with changes not committed is marked `dirty`. A user who

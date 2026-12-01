@@ -9,7 +9,7 @@ A person who does not write code copies the folder of an example, changes a line
 ```bash
 muoscene check run.yaml     # the files, every object, the scene, where every detector stands, its lines of sight
 muoscene check run.yaml --draw   # the same, and the scene in plan and in section into scene/ (roadmap 0.1-12)
-muoscene plan run.yaml      # the maps, their figures and a report, in a run folder
+muoscene plan run.yaml      # the maps, their figures and a report, in a run folder; open its report.html
 ```
 
 `python -m muoscene` does the same where the command is not on the path. A Python user calls the same functions:
@@ -166,7 +166,8 @@ error in run.yaml, line 5, field "undefined": "refuse"
 
 ```
 runs/20261128-082239_canyon_demo_ea861d65/
-  report.md                       the report
+  report.html                     the report: one file, its figures inside, opens in a browser (roadmap 0.1-12)
+  report.md                       the same in Markdown
   run.json                        versions, install, git commit, command, times, hashes of the files read and written
   log.txt                         what the command printed
   config/run.yaml, site.yaml, detectors.yaml   the files as given
@@ -196,4 +197,4 @@ On the Linux VM, with the tables of Mulder compiled: the configuration — `test
 
 ## Not here
 
-The tracks of a detector in the configuration (a file of tracks, its `theta`, its `ScanFrame`, the area and the dates of the scan), the command `compare` and the scene of the window: roadmap 0.1-16, as keys added to a line of `detectors`, nothing renamed; the margin of a scene, if the window needs it. Significance (0.1-09); an HTML report and the drawings of a scene (0.1-12); the wheel and the examples in it (0.1-14); a table of detectors as CSV and the coordinates of a survey (0.2).
+The tracks of a detector in the configuration (a file of tracks, its `theta`, its `ScanFrame`, the area and the dates of the scan), the command `compare` and the scene of the window: roadmap 0.1-16, as keys added to a line of `detectors`, nothing renamed; the margin of a scene, if the window needs it. Significance (0.1-09); the wheel and the examples in it (0.1-14); a table of detectors as CSV and the coordinates of a survey (0.2).

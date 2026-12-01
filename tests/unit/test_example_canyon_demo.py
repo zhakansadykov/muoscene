@@ -164,6 +164,67 @@ def test_the_report(result):
     assert any(line.strip().startswith("R12") and "not seen" in line for line in lines)
 
 
+RECORD = {
+    "finished": "2026-11-30T12:00:00+05:00",
+    "seconds": 1.0,
+    "muoscene": "0",
+    "install": {"how": "a test"},
+    "git": None,
+    "python": "3",
+    "packages": {},
+    "command": None,
+}
+"""The part of `run.json` a report reads, for a report made without a run folder."""
+
+
+def test_what_the_report_says_of_a_detector(result):
+    """The sections of L12n and R22 as a reader sees them (roadmap 0.1-12): where they are, where they look,
+    what they look through, what they are expected to see, with the numbers of the maps."""
+    from muoscene import pipeline
+    from muoscene.report import content, markdown
+    from muoscene.viz.style import number
+
+    built = pipeline.build(EXAMPLE.CONFIG)
+    computed = pipeline.Computed(built, pipeline.trace(built), result.tables, result.maps, 0.0)
+    text = markdown.render(content.build(computed, folder="run", record=RECORD, files=(), figures=()))
+    l12n = text[text.index("### L12n") : text.index("### L12w")]
+    assert (
+        "**Where it is.** On the left wall of the canyon, 12 m below the edge of its brow, at -1 m along the"
+        " canyon, in a niche cut 0.5 m into the wall: the detector lies 0.25 m behind the face of the wall."
+        " From the origin of the site: 0.72 m to the west, 0.74 m to the south, 12.00 m down (x -0.72 m,"
+        " y -0.74 m, z -12.00 m); 1138.0 m above sea level. It stands in: niche L12n. The surface of the"
+        " ground is 12 m above it."
+    ) in l12n
+    assert (
+        "**Where it looks.** The detector is tilted by 20°: its normal points 20° away from the vertical"
+        " towards azimuth 300° (west-north-west), into the wall it stands on. It records muons that arrive"
+        " within 45° of the normal: from 25° above the horizon on the side of azimuth 300°, over the zenith,"
+        " to 65° above the horizon on the opposite side. The map divides this cone into 1324 directions."
+        " None of them sees open sky. Their lines of sight pass through layer 1 in 1324, ground in 1018,"
+        " left pier piles in 135, left pier cap in 86 and void in 32."
+    ) in l12n
+    above_1 = result.maps[1.0]
+    tracks = float(np.nansum(above_1["counts"].sel(detector="L12n", hypothesis="none").values))
+    void = above_1["counts"].sel(detector="L12n", hypothesis="void").values
+    added = float(np.sum(void - above_1["counts"].sel(detector="L12n", hypothesis="none").values))
+    assert number(tracks) == "1.771·10⁶" and round(added) == pytest.approx(1947, abs=2)
+    assert f"Under the hypothesis none, in 60 days: {number(tracks)} muon tracks above 1 GeV" in l12n
+    assert (
+        f"Under the hypothesis void: {added:+.0f} tracks above 1 GeV (+0.11 %), up to +12.6 % in one" in l12n
+    )
+    assert "The hypothesis decompaction changes nothing here above 1 GeV." in l12n
+    assert (
+        "Above 0.2 GeV 32 of the 1324 directions have no number: the reference flux of this version" in l12n
+    )
+    assert "On 80 directions drawn at random the program repeated the calculation with Mulder" in l12n
+    r22 = text[text.index("### R22") : text.index("## How far")]
+    assert "away from its wall, across the canyon" in r22 and "856 of them see open sky." in r22
+    assert "ground in 468, layer 1 in 228, left pier piles in 20, left pier cap in 12 and void in 6." in r22
+    assert (
+        "| L12n | left wall, 12 m down, niche | 20° towards 300° (west-north-west) | 60 | 1.771·10⁶ |" in text
+    )
+
+
 def copy_with_lines(tmp_path, *lines):
     """The example copied into a folder of `tmp_path` with these lines of `detectors.yaml`."""
     folder = tmp_path / "canyon demo"
