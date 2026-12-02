@@ -210,8 +210,8 @@ def test_scales(expected):
     assert (mesh_of(fixed).norm.vmin, mesh_of(fixed).norm.vmax) == (1.0, 1.0e5)
 
 
-def test_a_ratio_is_symmetric_about_one(expected):
-    figure = maps.ratio_figure(expected, "film", "void")
+def test_a_ratio_on_the_scale_of_its_data_is_symmetric_about_one(expected):
+    figure = maps.ratio_figure(expected, "film", "void", limits=None)
     mesh = mesh_of(figure)
     assert mesh.norm.vmin * mesh.norm.vmax == pytest.approx(1.0, rel=1e-12)
     top = expected["counts"].sel(detector="film", hypothesis="void").values
@@ -223,10 +223,74 @@ def test_a_ratio_is_symmetric_about_one(expected):
     assert mesh.norm.vmax == pytest.approx(np.nanmax(ratio), rel=1e-12)
     (bar,) = [ax for ax in figure.axes if ax.get_label() == "<colorbar>"]
     assert 1.0 in [float(t.get_text()) for t in bar.get_yticklabels()]
-    small = maps.ratio_figure(fake_map(hypotheses=("none", "void", "same")), "film", "same")
+    small = maps.ratio_figure(fake_map(hypotheses=("none", "void", "same")), "film", "same", limits=None)
     assert mesh_of(small).norm.vmax == pytest.approx(1.0 + maps.RATIO_SPAN_MIN)
     with pytest.raises(ValueError, match="two different"):
         maps.ratio_figure(expected, "film", "none")
+
+
+def test_the_ratios_of_a_run_share_one_scale(expected):
+    """Review of 1 December 2026: with a scale of its own a panel paints a change of 3 % as strongly as
+    another paints 12 %. Every ratio — a figure, a panel of a sheet, a large change or none — is drawn
+    from 0.8 to 1.2, linear and white at one; the values stay those of the map, and what lies beyond
+    the scale is an arrow at that end of the colour bar."""
+    assert maps.RATIO_LIMITS == (0.8, 1.2)
+    same = fake_map(hypotheses=("none", "void", "same"))
+    sheet = maps.sheet_figure(same, "film")
+    meshes = [
+        mesh_of(maps.ratio_figure(expected, "film", "void")),
+        mesh_of(maps.ratio_figure(same, "film", "same")),
+        *(c for ax in sheet.axes if ax.get_title().startswith("ratio") for c in ax.collections if c.colorbar),
+    ]
+    assert len(meshes) == 4
+    for mesh in meshes:
+        norm = mesh.norm
+        assert (norm.vmin, norm.vcenter, norm.vmax) == (0.8, 1.0, 1.2)
+        assert norm(0.9) == pytest.approx(0.25) and norm(1.1) == pytest.approx(0.75)  # linear on both sides
+        assert [t.get_text() for t in mesh.colorbar.ax.get_yticklabels()] == [
+            "0.8",
+            "0.9",
+            "1.0",
+            "1.1",
+            "1.2",
+        ]
+    top = expected["counts"].sel(detector="film", hypothesis="void").values
+    bottom = expected["counts"].sel(detector="film", hypothesis="none").values
+    status = expected["status"].sel(detector="film", hypothesis="none").values
+    with np.errstate(invalid="ignore"):
+        ratio = (top / bottom)[status == 0]
+    np.testing.assert_allclose(meshes[0].get_array().compressed(), ratio, rtol=1e-15)  # nothing is clipped
+    assert meshes[1].colorbar.extend == "neither"  # the same counts: every ratio is one
+    high = float(ratio.max())
+    assert ratio.min() == 1.0 < high  # the void of the fake map only adds tracks
+    for limits, extend in (((0.5, high + 0.01), "neither"), ((0.5, (1 + high) / 2), "max")):
+        drawn = mesh_of(maps.ratio_figure(expected, "film", "void", limits=limits))
+        assert drawn.colorbar.extend == extend and (drawn.norm.vmin, drawn.norm.vmax) == limits
+    values = np.full(GRID.shape, 1.05)  # an array of ratios, as data over a model will be (roadmap 0.1-16)
+    for corner, extend in ((1.05, "neither"), (0.7, "min"), (1.3, "max")):
+        values[0, 0] = corner
+        array = mesh_of(maps.array_figure(values, GRID, kind="ratio", limits=maps.RATIO_LIMITS))
+        assert (array.norm.vmin, array.norm.vmax) == (0.8, 1.2) and array.colorbar.extend == extend
+    values[0, 0], values[-1, -1] = 0.7, 1.3
+    both = mesh_of(maps.array_figure(values, GRID, kind="ratio", limits=maps.RATIO_LIMITS))
+    assert both.colorbar.extend == "both" and both.get_array().min() == 0.7 and both.get_array().max() == 1.3
+    for wrong, message in (((1.1, 1.2), "below one"), ((0.8, 1.0), "below one"), ((0.8,), "two numbers")):
+        with pytest.raises(ValueError, match=message):
+            maps.ratio_figure(expected, "film", "void", limits=wrong)
+    old = mesh_of(maps.ratio_figure(expected, "film", "void", vmax=2.0))  # vmax keeps the logarithmic scale
+    assert (old.norm.vmin, old.norm.vmax) == (0.5, 2.0)
+
+
+def test_a_sheet_says_what_the_top_of_its_maps_is():
+    """+ty leans to where y_d points (conventions, "Detector pose"): for a tilted detector without roll
+    the side it is tilted to. A level detector and a rolled one get the azimuth instead: y_d of a level
+    one points north; a roll of 90 degrees turns y_d of a film tilted to the south onto −x_d, the east."""
+    assert maps.TOP_NOTE == "the top of a map is the side towards which the detector is tilted"
+    assert maps.TOP_NOTE in texts(maps.sheet_figure(fake_map(), "film"))
+    level = texts(maps.sheet_figure(fake_map(pose=Pose((0.0, 0.0, 0.5))), "film"))
+    assert "the top of a map (+ty) is towards azimuth 0° (N)" in level and maps.TOP_NOTE not in level
+    rolled = texts(maps.sheet_figure(fake_map(pose=Pose((0.0, 0.0, 0.5), 180.0, 60.0, 90.0)), "film"))
+    assert "the top of a map (+ty) is towards azimuth 90° (E)" in rolled and maps.TOP_NOTE not in rolled
 
 
 @pytest.mark.parametrize(

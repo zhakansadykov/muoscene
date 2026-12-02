@@ -3,6 +3,9 @@
 Roadmap 0.1-12. What a figure draws is read back from its artists by their gids and compared
 with the scene and the poses: where every detector is, where its normal and its cone go, where
 the walls, the floor and the layers of a canyon are, where north is, how long the scale bar is.
+After the review of 1 December 2026: the plan and the section carry no cones and every detector
+has a drawing of its own with its cone; the ends of the x axis are named by azimuth and bank;
+detectors that lie on one another on the sheet are drawn apart; a hypothesis is grey.
 The cones are checked against formulas of their own here — the angle of every point of the edge
 with the normal —, not against the code that drew them. Pixels are never compared. The scenes
 are those of the examples, built without a flux (`pipeline.build`, about a second), and one of
@@ -25,19 +28,45 @@ from muoscene.site import Site
 from muoscene.viz import scene as S
 
 EXAMPLES = pathlib.Path(__file__).resolve().parents[2] / "examples"
+BANKS = ("left bank", "right bank")
+POINTS = "N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW".split()
 
 
 @pytest.fixture(scope="module")
 def canyon():
     built = pipeline.build(EXAMPLES / "canyon_demo" / "run.yaml")
     markers = pipeline.markers(built)
-    plan = S.plan_figure(built.site, built.scene, markers, title="canyon_demo")
-    section = S.section_figure(built.site, built.scene, markers, title="canyon_demo")
+    plan = S.plan_figure(built.site, built.scene, markers, title="canyon_demo", x_ends=BANKS)
+    section = S.section_figure(built.site, built.scene, markers, title="canyon_demo", x_ends=BANKS)
     return built, plan, section
 
 
+@pytest.fixture(scope="module")
+def views(canyon):
+    """The drawing of every detector of the canyon: the section in its first panel, the plan in the second."""
+    built = canyon[0]
+    markers = pipeline.markers(built)
+    return {
+        placed.name: S.detector_figure(built.site, built.scene, markers, placed.name, x_ends=BANKS)
+        for placed in built.detectors
+    }
+
+
 def gid(figure, name: str) -> list:
+    """The artists of a figure, or of one of its panels, with this gid."""
     return figure.findobj(lambda artist: artist.get_gid() == name)
+
+
+def gids(figure, start: str) -> set:
+    return {
+        str(artist.get_gid())
+        for artist in figure.findobj(lambda artist: str(artist.get_gid()).startswith(start))
+    }
+
+
+def on_sheet_mm(ax, points) -> np.ndarray:
+    """Points of a panel in mm on the sheet, as the figure is laid out."""
+    return ax.transData.transform(np.atleast_2d(points)) / ax.figure.dpi * 25.4
 
 
 def normal_in_scene(azimuth_deg, tilt_deg, psi_deg):
@@ -86,11 +115,12 @@ def test_the_normals(canyon):
     assert math.degrees(math.atan2(drawn[1], drawn[0])) == pytest.approx(110.0, abs=1e-9)
 
 
-def test_the_cones_in_the_section(canyon):
+def test_the_cones_in_the_section(canyon, views):
     """Normals in the plane of the section: the cone is the normal ± 45 degrees, all above the horizon."""
-    built, _, section = canyon
+    built = canyon[0]
     psi = built.site.scene_azimuth_deg
     for placed in built.detectors:
+        section = views[placed.name].axes[0]
         n = normal_in_scene(placed.row.azimuth_deg, placed.row.tilt_deg, psi)
         assert abs(n[1]) < 1e-12  # every normal of the canyon lies across it
         centre = math.degrees(math.atan2(n[2], n[0]))
@@ -107,12 +137,13 @@ def test_the_cones_in_the_section(canyon):
         assert min(angles.min(), 180.0 - angles.max()) == pytest.approx(lowest, abs=0.01)
 
 
-def test_the_cones_on_the_plan(canyon):
+def test_the_cones_on_the_plan(canyon, views):
     """Every point of the trace of a cone sees the detector at 45 degrees from its normal."""
-    built, plan, _ = canyon
+    built = canyon[0]
     plane = S.cone_plane_z_m(built.scene, S.seen(built.site, built.scene, pipeline.markers(built)))
-    assert plane == pytest.approx(6.5)  # the level of the right brow
+    assert plane == pytest.approx(6.5)  # the level of the right brow, whichever detector is drawn
     for placed in built.detectors:
+        plan = views[placed.name].axes[1]
         n = normal_in_scene(placed.row.azimuth_deg, placed.row.tilt_deg, built.site.scene_azimuth_deg)
         point = built.site.scene_from_enu(np.array(placed.position_m))
         (polygon,) = gid(plan, f"muoscene-cone-{placed.name}")
@@ -122,7 +153,7 @@ def test_the_cones_on_the_plan(canyon):
         assert np.allclose(cosine, 1.0 / math.sqrt(2.0), atol=1e-9), placed.name
     # a horizontal film 22 m down: a circle of 28.5 m about it
     point = built.site.scene_from_enu(np.array(built.placed("L22n").position_m))
-    xy = gid(plan, "muoscene-cone-L22n")[0].get_xy()
+    xy = gid(views["L22n"].axes[1], "muoscene-cone-L22n")[0].get_xy()
     assert np.allclose(np.hypot(*(xy - point[:2]).T), 28.5)
 
 
@@ -133,7 +164,7 @@ def test_a_cone_below_the_horizon():
     block = Structure("block", Box((2.0, -2.0, 0.0), (6.0, 2.0, 3.0)), CONCRETE)
     scene = site.scene([block])
     marker = S.Marker("tilted", Pose((1.5, 0.0, 1.0), 90.0, 60.0), 1.0)
-    section = S.section_figure(site, scene, [marker])
+    section, own_plan = S.detector_figure(site, scene, [marker], "tilted").axes[:2]
     (counted,) = gid(section, "muoscene-cone-tilted")
     (hidden,) = gid(section, "muoscene-hidden-tilted")
     apex = np.array([1.5, 1.0])
@@ -143,9 +174,9 @@ def test_a_cone_below_the_horizon():
     assert seen_down.min() == pytest.approx(-15.0, abs=0.01) and seen_down.max() == pytest.approx(
         0.0, abs=1e-9
     )
-    plan = S.plan_figure(site, scene, [marker])
-    xy = gid(plan, "muoscene-cone-tilted")[0].get_xy()
+    xy = gid(own_plan, "muoscene-cone-tilted")[0].get_xy()
     assert np.hypot(*xy.T).max() > 1e3  # the lines near the horizon cross the plane far away
+    plan = S.plan_figure(site, scene, [marker])
     # a scene of bodies in the air: no ground, no wall, no limit of a ground; one panel
     assert not gid(plan, "muoscene-wall") and not gid(plan, "muoscene-limit")
     assert len(gid(plan, "muoscene-body-block")) == 1 and not gid(plan, "muoscene-close-up")
@@ -172,9 +203,164 @@ def test_the_canyon_itself(canyon):
     assert overview.get_xlim()[0] < -300 and overview.get_xlim()[1] > 330 and overview.get_ylim()[0] < -150
     assert close.get_xlim()[0] < -14 and close.get_xlim()[1] > 45 and close.get_ylim()[0] < -40
     assert len(gid(section, "muoscene-close-up")) == 1 and len(gid(plan, "muoscene-close-up")) == 1
-    # a pair 2 m apart has one label; on the plan the films 12 and 22 m down stand on one spot
-    assert len(gid(section, "muoscene-label-L12n,L12w")) == len(gid(section, "muoscene-label-R22")) == 1
-    assert len(gid(plan, "muoscene-label-L12n,L12w,L22n,L22w")) == 1
+
+
+def test_no_cone_on_the_scene_and_one_on_the_drawing_of_a_detector(canyon, views):
+    """Review of 1 December 2026: six cones on one drawing hide the scene. The plan and the section
+    hold the places and the normals; the cone of a detector is on its own drawing, alone."""
+    built, plan, section = canyon
+    for figure in (plan, section):
+        assert not gids(figure, "muoscene-cone-") and not gids(figure, "muoscene-hidden-")
+        tilted = {f"muoscene-normal-{p.name}" for p in built.detectors if p.row.tilt_deg > 0}
+        assert (
+            gids(figure, "muoscene-normal-") >= tilted
+        )  # the normals stay, as `test_the_normals` reads them
+    for name, figure in views.items():
+        assert gids(figure, "muoscene-detector-") == {f"muoscene-detector-{name}"}
+        assert gids(figure, "muoscene-label-") == {f"muoscene-label-{name}"}
+        for ax in figure.axes[:2]:
+            assert gids(ax, "muoscene-cone-") == {f"muoscene-cone-{name}", f"muoscene-cone-{name}-edge"}
+            (marker,) = gid(ax, f"muoscene-detector-{name}")
+            x, y = marker.get_xydata()[0]
+            assert ax.get_xlim()[0] < x < ax.get_xlim()[1] and ax.get_ylim()[0] < y < ax.get_ylim()[1]
+    # what a drawing holds: the bodies the cone reaches. R22 looks across the canyon at the left pier
+    # and the void behind the left wall; L12n, tilted into the left massif, does not reach the right pier
+    seen = {d.name: d for d in S.seen(built.site, built.scene, pipeline.markers(built))}
+    boxes = {body.name: S._boxes(body) for body in built.scene.bodies}
+    reached = {
+        name: {body for body, held in boxes.items() if any(S.reached(seen[name], box) for box in held)}
+        for name in ("R22", "L12n")
+    }
+    assert {"left pier cap", "left pier piles", "void"} <= reached["R22"]
+    assert "right pier cap" not in reached["L12n"] and "left pier cap" in reached["L12n"]
+    x_low, x_high = views["R22"].axes[0].get_xlim()
+    assert x_low < -14.0 and x_high > 29.85  # from the far side of the left pier cap to the detector
+    with pytest.raises(ValueError, match="no detector 'R23' to draw: L12n, L12w, L22n, L22w, R12, R22"):
+        S.detector_figure(built.site, built.scene, pipeline.markers(built), "R23")
+
+
+def test_the_ends_of_the_axes_and_where_the_normals_go(canyon, views):
+    """The ends of the x axis by azimuth, compass point and bank, and next to the north arrow of a plan
+    the azimuths of +x and +y: from the azimuth of the scene, 30 degrees. Every label has a second
+    line, the tilt and the azimuth of the normal, from the pose."""
+    built, plan, section = canyon
+    psi = built.site.scene_azimuth_deg
+
+    def point(azimuth: float) -> str:  # sixteen points of 22.5 degrees, N about 0
+        return POINTS[int((azimuth % 360.0 + 11.25) // 22.5) % 16]
+
+    low = f"← left bank, {(psi + 270) % 360:g}° ({point(psi + 270)})"
+    high = f"right bank, {(psi + 90) % 360:g}° ({point(psi + 90)}) →"
+    assert (low, high) == ("← left bank, 300° (WNW)", "right bank, 120° (ESE) →")
+    for figure, view in ((plan, "plan"), (section, "section")):
+        assert [t.get_text() for t in gid(figure, f"muoscene-end-{view}-x-low")] == [low, low]
+        assert [t.get_text() for t in gid(figure, f"muoscene-end-{view}-x-high")] == [high, high]
+    for figure in views.values():
+        assert [t.get_text() for t in gid(figure, "muoscene-end-section-x-low")] == [low]
+        assert [t.get_text() for t in gid(figure, "muoscene-end-plan-x-high")] == [high]
+    for note in gid(plan, "muoscene-axes"):
+        assert note.get_text() == "+x towards 120° (ESE)\n+y towards 30° (NNE)"
+    bare = S.section_figure(built.site, built.scene, pipeline.markers(built))  # no banks: azimuths alone
+    assert {t.get_text() for t in gid(bare, "muoscene-end-section-x-low")} == {"← 300° (WNW)"}
+    for placed in built.detectors:
+        tilt, azimuth = placed.row.tilt_deg, placed.row.azimuth_deg
+        words = (
+            "tilt 0°: the normal is vertical"
+            if tilt == 0
+            else f"tilt {tilt:g}° towards {azimuth:g}° ({point(azimuth)})"
+        )
+        for figure in (plan, section, views[placed.name]):
+            written = gid(figure, f"muoscene-looks-{placed.name}")
+            assert written and {t.get_text() for t in written} == {words}, placed.name
+    (r22,) = gid(section, "muoscene-looks-R22")
+    assert r22.get_text() == "tilt 30° towards 300° (WNW)"  # from the right wall across to the left bank
+    assert (
+        S.style.compass(348.74) == "NNW" and S.style.compass(348.76) == "N" and S.style.compass(-60) == "WNW"
+    )
+
+
+def test_detectors_on_one_spot_are_drawn_apart(canyon):
+    """L12n and L12w stand 0.4 m apart across the canyon and 2 m along it: one spot of the section. Each
+    has a marker of its own, joined to its point, and a label of its own; no point moves."""
+    built, plan, section = canyon
+    close = section.axes[1]
+    section.draw_without_rendering()
+    renderer = section.canvas.get_renderer()
+    points = {p.name: built.site.scene_from_enu(np.array(p.position_m))[[0, 2]] for p in built.detectors}
+    for pair in (("L12n", "L12w"), ("L22n", "L22w")):
+        a, b = (on_sheet_mm(close, points[name])[0] for name in pair)
+        assert np.hypot(*(a - b)) < S.CLOSE_MM  # the two points lie on one another on the sheet
+        marks = []
+        for name in pair:
+            (small,) = gid(close, f"muoscene-detector-{name}")
+            assert np.allclose(small.get_xydata()[0], points[name], atol=1e-12)  # the point stays
+            (mark,) = gid(close, f"muoscene-mark-{name}")
+            (leader,) = gid(close, f"muoscene-leader-{name}")
+            assert mark.get_marker() == small.get_marker() and mark.get_markersize() > small.get_markersize()
+            assert np.allclose(leader.get_xydata()[0], points[name], atol=1e-12)
+            assert np.allclose(leader.get_xydata()[1], mark.get_xydata()[0], atol=1e-12)
+            marks.append(on_sheet_mm(close, mark.get_xydata()[0])[0])
+        assert np.hypot(*(marks[0] - marks[1])) >= 2.5 * S.CLOSE_MM  # one pitch apart
+        labels = [gid(close, f"muoscene-label-{name}")[0] for name in pair]
+        assert [t.get_text() for t in labels] == list(pair)
+        boxes = [t.get_window_extent(renderer) for t in labels]
+        assert not boxes[0].overlaps(boxes[1])
+    for name in ("R12", "R22"):  # 10 m apart down the right wall: each at its point, nothing drawn aside
+        assert not gid(close, f"muoscene-mark-{name}") and not gid(close, f"muoscene-leader-{name}")
+        assert gid(close, f"muoscene-detector-{name}")[0].get_markersize() == 4.5
+    # no label of a detector lies on another text of its panel, on the section and on the plan
+    plan.draw_without_rendering()
+    for figure, ax in ((section, close), (plan, plan.axes[1])):
+        renderer = figure.canvas.get_renderer()
+        own = [t for t in ax.texts if str(t.get_gid()).startswith(("muoscene-label-", "muoscene-looks-"))]
+        assert len(own) == 12
+        for one in own:
+            box = one.get_window_extent(renderer)
+            for other in ax.texts:
+                same = str(other.get_gid()).rsplit("-", 1)[-1] == str(one.get_gid()).rsplit("-", 1)[-1]
+                if other is one or same or not other.get_text().strip():
+                    continue
+                assert not box.overlaps(other.get_window_extent(renderer)), (one.get_text(), other.get_text())
+    # on the plan the films 12 and 22 m down stand on one spot, the pairs 2 m apart: every one drawn aside
+    assert gids(plan.axes[1], "muoscene-mark-") == {f"muoscene-mark-{p.name}" for p in built.detectors}
+
+
+def test_a_hypothesis_is_grey_and_called_one(canyon, views):
+    """Review of 1 December 2026: an anomaly drawn in red read as a finding, and red was a detector as
+    well. It is a dashed grey circle with what it assumes written at it; the detectors of a drawing
+    of the scene share one dark colour, and the detector of its own drawing is blue."""
+    from matplotlib.colors import to_rgba
+    from matplotlib.legend import Legend
+
+    built, plan, section = canyon
+    grey = to_rgba(S.HYPOTHESIS_COLOUR)
+    assert grey[0] == grey[1] == grey[2] and grey not in (to_rgba(S.DETECTOR_COLOUR), to_rgba(S.CONE_COLOUR))
+    wanted = {
+        "void": "hypothesis: void\nØ 2 m, −100 %",
+        "decompaction": "hypothesis: decompaction\nØ 3 m, −20 %",
+    }
+    for figure in (plan, section, views["R22"]):
+        for name, words in wanted.items():
+            circles = gid(figure, f"muoscene-body-{name}")
+            assert len(circles) == 2
+            for circle in circles:
+                assert circle.get_edgecolor() == grey and circle.get_linestyle() == "--"
+                assert circle.get_facecolor()[3] == 0.0
+            for written in gid(figure, f"muoscene-hypothesis-{name}"):
+                assert written.get_text() == words and to_rgba(written.get_color()) == grey
+        legend = " ".join(
+            text.get_text().replace("\n", " ") for box in figure.findobj(Legend) for text in box.get_texts()
+        )
+        assert (
+            "hypothesis of the configuration, a change of density: void −100 %, decompaction −20 %" in legend
+        )
+        assert "anomaly" not in legend
+    for figure in (plan, section):
+        for placed in built.detectors:
+            for marker in gid(figure, f"muoscene-detector-{placed.name}"):
+                assert to_rgba(marker.get_markerfacecolor()) == to_rgba(S.DETECTOR_COLOUR)
+    (own,) = gid(views["R22"].axes[0], "muoscene-detector-R22")
+    assert to_rgba(own.get_markerfacecolor()) == to_rgba(S.CONE_COLOUR)
 
 
 def test_north_and_the_scale(canyon):
@@ -198,25 +384,41 @@ def test_north_and_the_scale(canyon):
 def test_the_flat_examples(example, tmp_path):
     built = pipeline.build(EXAMPLES / example / "run.yaml")
     written = pipeline.scene_figures(built, tmp_path)
-    assert [p.name for p in written] == [f"{example}_scene_plan.png", f"{example}_scene_section.png"]
+    views = [f"{example}_{placed.name.replace(' ', '')}_view.png" for placed in built.detectors]
+    assert [p.name for p in written] == [f"{example}_scene_plan.png", f"{example}_scene_section.png", *views]
     markers = pipeline.markers(built)
     plan = S.plan_figure(built.site, built.scene, markers)
     for placed in built.detectors:
         assert gid(plan, f"muoscene-detector-{placed.name}")
+    assert {t.get_text() for t in gid(plan, "muoscene-end-plan-x-low")} == {"← 270° (W)"}  # no banks here
     if (
         example == "slab"
-    ):  # three films under 0.5, 2 and 20 m: circles of 1, 2.5 and 20.5 m on the plane z = 0.5 m
-        for name, radius in (("0.5 m", 1.0), ("2 m", 2.5), ("20 m", 20.5)):
+    ):  # three films under 0.5, 2 and 20 m, each on a drawing of its own: the plane of its cone is the top
+        # of the ground, and at least 1 m above the film — circles of 1, 2 and 20 m
+        for name, radius in (("0.5 m", 1.0), ("2 m", 2.0), ("20 m", 20.0)):
             point = built.site.scene_from_enu(np.array(built.placed(name).position_m))
-            xy = gid(plan, f"muoscene-cone-{name}")[0].get_xy()
+            own = S.detector_figure(built.site, built.scene, markers, name).axes[1]
+            xy = gid(own, f"muoscene-cone-{name}")[0].get_xy()
             assert np.allclose(np.hypot(*(xy - point[:2]).T), radius)
     else:  # the film tilted by 60 degrees to the south holds the y axis: seen along y it would cover every
-        # angle, so the section leaves its cone to the plan and says so
-        section = S.section_figure(built.site, built.scene, markers)
+        # angle, so the section of its drawing leaves its cone to the plan and the drawing says so
+        tilted = S.detector_figure(built.site, built.scene, markers, "tilted")
+        section, own = tilted.axes[:2]
         assert not gid(section, "muoscene-cone-tilted") and not gid(section, "muoscene-hidden-tilted")
-        (label,) = gid(section, "muoscene-label-tilted")
+        assert gid(own, "muoscene-cone-tilted")
+        said = " ".join(text.get_text() for text in tilted.texts)
+        assert "Seen along y the cone covers every angle of the section: it is drawn on the plan only" in said
+        (looks,) = gid(section, "muoscene-looks-tilted")
+        assert looks.get_text() == "tilt 60° towards 180° (S)"
+        flat = S.detector_figure(built.site, built.scene, markers, "flat").axes[0]
+        assert gid(flat, "muoscene-cone-flat") and not gid(flat, "muoscene-hidden-flat")
+        ax = S.section_figure(built.site, built.scene, markers).axes[-1]  # by hand, with the cones
+        ax.clear()
+        S.draw_section(
+            ax, built.site, built.scene, S.seen(built.site, built.scene, markers), S.Extent((-9, 9), (-2, 8))
+        )
+        (label,) = gid(ax, "muoscene-label-tilted")
         assert label.get_text() == "tilted (looks along y: see the plan)"
-        assert gid(section, "muoscene-cone-flat") and not gid(section, "muoscene-hidden-flat")
 
 
 def test_check_draws_the_scene(small_run, tmp_path, monkeypatch, capsys):
@@ -224,8 +426,8 @@ def test_check_draws_the_scene(small_run, tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     assert main(["check", str(path), "--draw"]) == 0
     out = capsys.readouterr().out
-    for view in ("plan", "section"):
-        drawn = tmp_path / "scene" / f"small_scene_{view}.png"
+    for name in ("small_scene_plan", "small_scene_section", "small_sky_view", "small_low_view"):
+        drawn = tmp_path / "scene" / f"{name}.png"
         assert drawn.is_file() and f"Scene drawn: {pathlib.Path('scene') / drawn.name}" in out
     assert "sky        16 bins: open sky 16; nothing" in out
     assert "low        16 bins: open sky 0; ground 16" in out
@@ -299,5 +501,10 @@ def test_a_map_records_what_the_detectors_look_through(small_run, flux_cache, mo
     for name, traced in computed.traced.items():
         assert traced.bins == 16 and traced.open_sky == int(expected["reference"].sel(detector=name).sum())
     drawn = pipeline.figures("small", computed.tables, computed.maps, tmp_path, built=computed.built)
-    assert [p.name for p in drawn[:2]] == ["small_scene_plan.png", "small_scene_section.png"]
-    assert len(drawn) == 6
+    assert [p.name for p in drawn[:4]] == [
+        "small_scene_plan.png",
+        "small_scene_section.png",
+        "small_sky_view.png",
+        "small_low_view.png",
+    ]
+    assert len(drawn) == 8

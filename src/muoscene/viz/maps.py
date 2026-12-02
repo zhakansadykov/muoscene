@@ -21,7 +21,14 @@ What is drawn, decided in roadmap 0.1-12a (`docs/notes/figures.md`):
 - Scales. `scale="auto"` takes a logarithmic scale when every value is positive and the largest
   is at least `LOG_SPAN` times the smallest, a linear one from zero otherwise; "linear" and "log"
   force it, and `vmin`, `vmax` fix the limits, so that two maps — data and model — share one
-  scale. A ratio is drawn on RdBu_r, symmetric in the logarithm about one, at least ±1 % wide.
+  scale. A ratio is drawn on RdBu_r, white at one. The ratios of a run — `ratio_figure`, the
+  ratio panels of `sheet_figure` — share one linear scale, `RATIO_LIMITS`, 0.8 to 1.2, whatever
+  the detector, the threshold and the hypothesis: a colour then means the same change on every
+  map, and a change of 3 % is not drawn as strongly as one of 12 % (decided on 1 December 2026,
+  after the review of roadmap 0.1-12; before, every panel was scaled to its own largest change).
+  A value beyond the limits takes the colour of the limit, and the colour bar ends in an arrow on
+  that side. With `limits=None` the scale is that of the data of the panel: symmetric in the
+  logarithm about one, at least ±1 % wide.
 
 What each quantity of an `ExpectedMap` is (`map_figure`):
 
@@ -67,6 +74,10 @@ LOG_SPAN = 30.0
 """With scale "auto", a logarithmic scale when the largest value is at least this times the smallest."""
 RATIO_SPAN_MIN = 0.01
 """The scale of a ratio spans at least 1 ± this."""
+RATIO_LIMITS = (0.8, 1.2)
+"""The one scale of the ratios of a run: the ends of a linear scale, white at one."""
+TOP_NOTE = "the top of a map is the side towards which the detector is tilted"
+"""Under a sheet of a tilted detector without roll: +ty leans to the azimuth of its normal."""
 ZENITH_STEP_DEG = 15.0
 """Lines of equal zenith angle are drawn every this many degrees."""
 COMPASS = (("N", 0.0), ("E", 90.0), ("S", 180.0), ("W", 270.0))
@@ -120,6 +131,7 @@ def draw_map(
     scale: str = "auto",
     vmin: float | None = None,
     vmax: float | None = None,
+    limits=None,
     masked_label: str = "masked",
     legend: bool = True,
 ) -> Drawn:
@@ -135,6 +147,9 @@ def draw_map(
     kind        "sequential" or "ratio" (a scale symmetric in the logarithm about one)
     scale       "auto", "linear" or "log" for kind "sequential"
     vmin, vmax  limits of the colour scale; for a ratio only vmax, the scale is 1/vmax to vmax
+    limits      for a ratio: the two ends of a linear scale, below and above one, such as
+                `RATIO_LIMITS`; values beyond them get an arrow on the colour bar. By default, and
+                whenever `vmax` is given, the scale is symmetric in the logarithm about one
 
     A drawn bin must hold a finite number (and a positive one on a logarithmic scale or in a
     ratio): anything else is refused with ValueError, never drawn as zero.
@@ -162,6 +177,7 @@ def draw_map(
         scale=scale,
         vmin=vmin,
         vmax=vmax,
+        limits=limits,
         looks={style.MASKED: style.Look(masked_label, *_look_of(style.MASKED))},
         legend=legend,
     )
@@ -185,6 +201,7 @@ def array_figure(
     scale: str = "auto",
     vmin: float | None = None,
     vmax: float | None = None,
+    limits=None,
     width="half",
 ):
     """A figure of one array on a `DirectionGrid`: binned tracks, a ratio of data to model, any map.
@@ -208,6 +225,7 @@ def array_figure(
         scale=scale,
         vmin=vmin,
         vmax=vmax,
+        limits=limits,
         masked_label=masked_label,
     )
     _texts(figure, [title, *notes], [*footer, AXES_NOTE])
@@ -267,6 +285,7 @@ def ratio_figure(
     hypothesis: str,
     reference: str | None = None,
     *,
+    limits=RATIO_LIMITS,
     vmax: float | None = None,
     width="half",
     annotate: bool = True,
@@ -276,6 +295,9 @@ def ratio_figure(
     reference   by default the first hypothesis of the map. A bin has no number when either map
                 has none there (the reason of `hypothesis` first), or when nothing is expected
                 under `reference`.
+    limits      the ends of the linear scale, by default `RATIO_LIMITS`, the same for every ratio
+                of a run; None for the scale of the data of this map
+    vmax        when given, the scale is 1/vmax to vmax in the logarithm and `limits` is not used
     annotate    as in `map_figure`
     """
     info = _Station(expected, detector)
@@ -296,6 +318,7 @@ def ratio_figure(
         kind="ratio",
         label=f"tracks {hypothesis} / {reference}",
         vmax=vmax,
+        limits=limits,
     )
     title = f"{detector} · ratio of expected tracks · {hypothesis} / {reference}"
     if annotate:
@@ -304,7 +327,15 @@ def ratio_figure(
 
 
 @style.styled
-def sheet_figure(expected, detector: str, panels=None, *, width="report", annotate: bool = True):
+def sheet_figure(
+    expected,
+    detector: str,
+    panels=None,
+    *,
+    width="report",
+    annotate: bool = True,
+    ratio_limits=RATIO_LIMITS,
+):
     """Several maps of one detector on one figure: what a run gives for it.
 
     panels   a sequence of ("counts" | "opacity" | "transmission", hypothesis) and
@@ -312,6 +343,7 @@ def sheet_figure(expected, detector: str, panels=None, *, width="report", annota
              counts, opacity and transmission under the first hypothesis, then the ratio of every
              other hypothesis to the first.
     annotate as in `map_figure`
+    ratio_limits   the scale of every ratio panel, as `limits` of `ratio_figure`
     """
     info = _Station(expected, detector)
     names = [str(h) for h in expected["hypothesis"].values]
@@ -347,6 +379,7 @@ def sheet_figure(expected, detector: str, panels=None, *, width="report", annota
             kind=kind,
             label=label,
             short=True,
+            limits=ratio_limits if kind == "ratio" else None,
         )
         ax.set_title(_panel_title(spec), fontsize=style.FONT_PT)
         n = list(axes.flat).index(ax)
@@ -376,7 +409,7 @@ def sheet_figure(expected, detector: str, panels=None, *, width="report", annota
                 title_fontsize=style.TICK_PT,
             )
     if annotate:
-        _texts(figure, [f"{detector}", *info.lines(), *summary], info.footer())
+        _texts(figure, [f"{detector}", *info.lines(), *summary], [*info.footer(), info.top()])
     return figure
 
 
@@ -435,6 +468,17 @@ class _Station:
             f"normal: azimuth {pose.azimuth_deg:.0f}°, tilt {pose.tilt_deg:.0f}°"
             f" · altitude {self.altitude_m:.1f} m",
         ]
+
+    def top(self) -> str:
+        """What the top of the map of this detector looks at: +ty leans to where y_d points."""
+        pose = self.pose
+        if pose.tilt_deg > 0 and abs(pose.roll_deg) < 1e-9:
+            return TOP_NOTE
+        east, north, _ = pose.axes[1]
+        if math.hypot(east, north) < 1e-9:
+            return "the top of a map (+ty) is the side below the detector"
+        azimuth = math.degrees(math.atan2(east, north)) % 360.0
+        return f"the top of a map (+ty) is towards azimuth {azimuth:.0f}° ({style.compass(azimuth)})"
 
     def footer(self) -> list[str]:
         a = self.attrs
@@ -567,6 +611,7 @@ def _draw(
     scale="auto",
     vmin=None,
     vmax=None,
+    limits=None,
     looks=None,
     legend=True,
     short=False,
@@ -597,8 +642,18 @@ def _draw(
             " nothing is drawn in their place"
         )
     shown = values[drawn]
+    extend, ticks = "neither", None
     with matplotlib.rc_context(style.rc()):
-        if kind == "ratio":
+        if kind == "ratio" and limits is not None and vmax is None:
+            low, high = _ratio_limits(limits)
+            norm = colors.TwoSlopeNorm(1.0, low, high)
+            ticks = _linear_ticks(low, high)
+            below, above = bool(np.any(shown < low)), bool(np.any(shown > high))
+            extend = {(True, True): "both", (True, False): "min", (False, True): "max"}.get(
+                (below, above), "neither"
+            )
+            cmap, used = style.DIVERGING, "ratio"
+        elif kind == "ratio":
             if np.any(shown <= 0):
                 raise ValueError(
                     "a ratio is drawn on a logarithmic scale: every drawn value must be positive"
@@ -612,6 +667,7 @@ def _draw(
                     float(np.max(np.abs(np.log(shown)))) if shown.size else 0.0, math.log1p(RATIO_SPAN_MIN)
                 )
             norm = colors.LogNorm(math.exp(-span), math.exp(span))
+            ticks = _ratio_ticks(span)
             cmap, used = style.DIVERGING, "ratio"
         else:
             used = _scale(shown, scale)
@@ -654,7 +710,7 @@ def _draw(
                 )
             )
         if kind == "ratio" and shown.size >= 4:
-            _ratio_contours(ax, grid, masked, norm)
+            _ratio_contours(ax, grid, masked, ticks)
         half_x = 0.5 * (grid.tx_edges[-1] - grid.tx_edges[0])
         half_y = 0.5 * (grid.ty_edges[-1] - grid.ty_edges[0])
         margin = MARGIN * max(half_x, half_y)
@@ -672,10 +728,9 @@ def _draw(
             zenith, letters = _sky(ax, pose, tan_max, circle)
         if not shown.size:
             ax.text(0.5, 0.5, "no bin has a number", transform=ax.transAxes, ha="center", va="center")
-        bar = ax.figure.colorbar(mesh, ax=ax, shrink=0.82, pad=0.02, fraction=0.06)
+        bar = ax.figure.colorbar(mesh, ax=ax, shrink=0.82, pad=0.02, fraction=0.06, extend=extend)
         bar.set_label(label)
         if kind == "ratio":
-            ticks = _ratio_ticks(span)
             bar.set_ticks(ticks)
             bar.set_ticklabels(_tick_labels(ticks))
             bar.minorticks_off()
@@ -734,6 +789,25 @@ def _limits(shown, used, vmin, vmax):
     return low, high
 
 
+def _ratio_limits(limits) -> tuple[float, float]:
+    """The two ends of the linear scale of a ratio, checked: finite, below and above one."""
+    try:
+        low, high = (float(v) for v in limits)
+    except (TypeError, ValueError):
+        raise ValueError("limits of a ratio are two numbers, such as (0.8, 1.2)") from None
+    if not (math.isfinite(low) and math.isfinite(high) and low < 1.0 < high):
+        raise ValueError("limits of a ratio are finite, the first below one and the second above it")
+    return low, high
+
+
+def _linear_ticks(low: float, high: float) -> list[float]:
+    from matplotlib.ticker import MaxNLocator
+
+    ticks = MaxNLocator(nbins=4, steps=[1, 2, 2.5, 5, 10]).tick_values(low, high)
+    kept = {round(float(t), 12) for t in ticks if low - 1e-12 <= t <= high + 1e-12}
+    return sorted(kept | {1.0})
+
+
 def _ratio_ticks(span: float) -> list[float]:
     from matplotlib.ticker import MaxNLocator
 
@@ -750,15 +824,17 @@ def _tick_labels(ticks) -> list[str]:
     """Labels with as many decimals as the closest two ticks need to differ."""
     ticks = sorted(ticks)
     step = min((b - a for a, b in zip(ticks, ticks[1:], strict=False)), default=1.0)
-    decimals = max(0, -math.floor(math.log10(step))) if step > 0 else 3
+    # a step of 0.1 between 0.8 and 0.9 is 0.0999… in binary: one part in 10⁹ more keeps it one decimal
+    decimals = max(0, -math.floor(math.log10(step * (1.0 + 1e-9)))) if step > 0 else 3
     if all(abs(t - round(t, decimals)) < 1e-9 * max(1.0, abs(t)) for t in ticks):
         return [f"{t:.{decimals}f}" for t in ticks]
     return [f"{t:.3g}" for t in ticks]
 
 
-def _ratio_contours(ax, grid, masked, norm) -> None:
-    """Contours of a ratio: solid above one, dashed below, so that the sign reads in black and white."""
-    levels = [t for t in _ratio_ticks(math.log(norm.vmax)) if t != 1.0]
+def _ratio_contours(ax, grid, masked, ticks) -> None:
+    """Contours of a ratio at the ticks of its scale: solid above one, dashed below, so that the sign
+    reads in black and white."""
+    levels = [t for t in ticks if t != 1.0]
     low, high = float(masked.min()), float(masked.max())
     levels = [t for t in levels if low < t < high]
     if not levels:

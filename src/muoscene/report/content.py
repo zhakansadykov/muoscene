@@ -25,6 +25,7 @@ import numpy as np
 
 from ..flux.base import OPACITY_MAX_G_CM2
 from ..flux.tables import SIN_ELEVATION
+from ..viz.maps import RATIO_LIMITS
 from ..viz.style import number
 from .strings import Strings
 
@@ -224,7 +225,7 @@ def _summary(run: Run) -> list[Section]:
             _where_short(run, placed),
             _looks_short(run, placed),
             f"{placed.exposure_days:g}",
-            number(seen.tracks),
+            t("summary.tracks", n=number(seen.tracks), defined=seen.defined, accepted=seen.accepted),
             t("summary.open", open=seen.open, accepted=seen.accepted),
         ]
         for h in names[1:]:
@@ -244,13 +245,24 @@ def _detector(run: Run, placed) -> Section:
     blocks = [Paragraph(t("detector.kind", type=placed.row.type, days=f"{placed.exposure_days:g}"))]
     blocks.append(Paragraph(f"**{t('where.title')}.** " + " ".join(_where(run, placed))))
     blocks.append(Paragraph(f"**{t('looks.title')}.** " + " ".join(_looks(run, placed))))
+    stem = placed.name.replace(" ", "")
+    view = run.figure(f"figures/{run.name}_{stem}_view.png")
+    if view:
+        blocks.append(Figure(view, t("looks.view", name=placed.name)))
     blocks.append(Paragraph(f"**{t('sees.title')}.** " + " ".join(_sees(run, placed))))
     sheets = 0
+    low, high = RATIO_LIMITS
     for threshold in run.maps:
-        stem = placed.name.replace(" ", "")
         path = run.figure(f"figures/{run.name}_{stem}_{threshold:g}GeV.png")
         if path:
-            caption = t("sees.sheet", name=placed.name, threshold=f"{threshold:g}", first=run.first)
+            caption = t(
+                "sees.sheet",
+                name=placed.name,
+                threshold=f"{threshold:g}",
+                first=run.first,
+                low=f"{low:g}",
+                high=f"{high:g}",
+            )
             blocks.append(Figure(path, caption))
             sheets += 1
     if not sheets:
@@ -394,8 +406,27 @@ def _sees(run: Run, placed) -> list[str]:
     tracks = []
     for threshold, expected in run.maps.items():
         seen = _seen(expected, placed.name, run.first)
-        tracks.append(t("sees.tracks.one", n=number(seen.tracks), threshold=f"{threshold:g}"))
+        tracks.append(
+            t(
+                "sees.tracks.one",
+                n=number(seen.tracks),
+                threshold=f"{threshold:g}",
+                defined=seen.defined,
+                accepted=seen.accepted,
+            )
+        )
     out = [t("sees.tracks", first=run.first, days=f"{placed.exposure_days:g}", tracks=_listed(t, tracks))]
+    common = common_directions(run.maps, placed.name, run.first)
+    if common is not None:
+        n, sums = common
+        if n:
+            parts = [
+                t("sees.common.one", n=number(s), threshold=f"{threshold:g}")
+                for threshold, s in zip(run.maps, sums, strict=True)
+            ]
+            out.append(t("sees.common", n=n, tracks=_listed(t, parts)))
+        else:
+            out.append(t("sees.common.none"))
     for threshold, expected in run.maps.items():
         for h in [str(x) for x in expected["hypothesis"].values][1:]:
             change = _change(expected, placed.name, run.first, h)
@@ -689,6 +720,27 @@ def _seen(expected, name: str, hypothesis: str) -> _Map:
         open=int(expected["reference"].sel(detector=name).values.sum()),
         in_view=json.loads(expected.attrs.get("bodies_in_view", "{}")).get(name, {}),
     )
+
+
+def common_directions(maps: dict, name: str, hypothesis: str) -> tuple[int, list[float]] | None:
+    """The directions of a detector with a number above every threshold, and the tracks in them.
+
+    maps   the `ExpectedMap` of every threshold, as `Computed.maps`
+    Returns the number of such directions and the sum of the counts in them above each threshold, in
+    the order of `maps`; None when every threshold has its numbers in the same directions, and the
+    sums of the maps themselves compare. A sum over the directions of one threshold alone does not:
+    above a lower threshold a direction can lose its number, and the sum its tracks (0.1-12, review
+    of 1 December 2026).
+    """
+    held = [e["status"].sel(detector=name, hypothesis=hypothesis).values == 0 for e in maps.values()]
+    common = np.logical_and.reduce(held)
+    if all(np.array_equal(one, common) for one in held):
+        return None
+    sums = [
+        float(np.sum(e["counts"].sel(detector=name, hypothesis=hypothesis).values[common]))
+        for e in maps.values()
+    ]
+    return int(common.sum()), sums
 
 
 @dataclass(frozen=True)

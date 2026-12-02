@@ -142,8 +142,23 @@ def test_the_numbers_are_those_of_the_map(planned):
     for name in ("sky", "low"):
         section = text[text.index(f"### {name}") :]
         counts = expected["counts"].sel(detector=name, hypothesis="as built").values
-        assert f"in 30 days: {number(float(np.nansum(counts)))} muon tracks above 1 GeV." in section
         accepted = int((expected["status"].sel(detector=name, hypothesis="as built").values != 1).sum())
+        defined = int((expected["status"].sel(detector=name, hypothesis="as built").values == 0).sum())
+        total = number(float(np.nansum(counts)))
+        assert (accepted, defined) == (16, 16)
+        # a sum says in how many directions it was taken (review of 1 December 2026), in the table as well
+        assert f"in 30 days: {total} muon tracks above 1 GeV in 16 of the 16 directions." in section
+        assert f"| 30 | {total} in 16 of 16 |" in text[text.index(f"| {name} |") :].splitlines()[0]
+        assert (
+            "do not have a number in the same directions" not in section
+        )  # one threshold: nothing to compare
+        # the drawing of the detector stands between where it looks and what it is expected to see
+        drawing = f"figures/small_{name}_view.png"
+        assert (
+            section.index("**Where it looks.**")
+            < section.index(drawing)
+            < section.index("**What it is expected")
+        )
         assert f"The map divides this cone into {accepted} directions." in section
         assert int(expected["reference"].sel(detector=name).sum()) == (16 if name == "sky" else 0)
     sky = text[text.index("### sky") : text.index("### low")]
@@ -187,13 +202,63 @@ def test_without_figures_and_private(small_run, flux_cache, monkeypatch, tmp_pat
     assert (planned.folder / "report.md").read_text(encoding="utf-8").startswith("# PRIVATE-SITE\n")
 
 
+def test_two_thresholds_are_compared_in_the_directions_both_have(small_run, flux_cache, monkeypatch):
+    """Review of 1 December 2026: above 0.2 GeV the reference flux has no muons for the open sky, the film
+    above the ground loses every number there and its sum is zero — fewer tracks above a lower threshold.
+    The report says in how many directions each sum was taken and that these sums do not compare; the film
+    under 2 m of loam has a number in every direction above both thresholds, and its sums are left alone."""
+    from conftest import RUN
+
+    monkeypatch.setenv("MUOSCENE_CACHE", flux_cache)
+    path = small_run(run=RUN.replace("thresholds_gev: [1.0]", "thresholds_gev: [1.0, 0.2]"))
+    computed = pipeline.compute(path)
+    assert list(computed.maps) == [1.0, 0.2]
+    defined = {
+        name: [
+            int((e["status"].sel(detector=name, hypothesis="as built").values == 0).sum())
+            for e in computed.maps.values()
+        ]
+        for name in ("sky", "low")
+    }
+    assert defined == {"sky": [16, 0], "low": [16, 16]}
+    assert content.common_directions(computed.maps, "low", "as built") is None
+    assert content.common_directions(computed.maps, "sky", "as built") == (0, [0.0, 0.0])
+    record = {
+        "finished": "2026-12-02T12:00:00+05:00",
+        "seconds": 1.0,
+        "muoscene": "0",
+        "install": {"how": "a test"},
+        "git": None,
+        "python": "3",
+        "packages": {},
+        "command": None,
+    }  # the part of `run.json` a report reads
+    text = markdown.render(content.build(computed, folder="run", record=record, files=(), figures=()))
+    sky = text[text.index("### sky") : text.index("### low")]
+    low = text[text.index("### low") : text.index("## How far")]
+    assert (
+        "above 1 GeV in 16 of the 16 directions and 0 muon tracks above 0.2 GeV in 0 of the 16 directions."
+        in sky
+    )
+    assert (
+        "The thresholds do not have a number in the same directions, and no direction has one above every"
+        " threshold: these sums are not to be compared with one another."
+    ) in sky
+    assert "above 0.2 GeV in 16 of the 16 directions." in low and "not to be compared" not in low
+    sums = [
+        float(np.nansum(e["counts"].sel(detector="low", hypothesis="as built").values))
+        for e in computed.maps.values()
+    ]
+    assert sums[1] > sums[0] > 0  # the same directions: a lower threshold counts more
+
+
 def test_a_file_of_strings(small_run, flux_cache, monkeypatch, tmp_path, capsys):
     path = small_run()
     monkeypatch.setenv("MUOSCENE_CACHE", flux_cache)
     texts = tmp_path / "строки отчёта.yaml"
     texts.write_text(
         "language: ru\ntitle: 'Запуск {name}'\nscene.title: Сцена\n"
-        "sees.tracks.one: '{n} треков выше {threshold} ГэВ'\n",
+        "sees.tracks.one: '{n} треков выше {threshold} ГэВ в {defined} направлениях из {accepted}'\n",
         encoding="utf-8",
     )
     assert (
@@ -208,7 +273,7 @@ def test_a_file_of_strings(small_run, flux_cache, monkeypatch, tmp_path, capsys)
     assert (
         '<html lang="ru">' in page and "<h1>Запуск small</h1>" in page and '<h2 id="scene">Сцена</h2>' in page
     )
-    assert re.search(r"[0-9.·⁰¹²³⁴⁵⁶⁷⁸⁹]+ треков выше 1 ГэВ", page)
+    assert re.search(r"[0-9.·⁰¹²³⁴⁵⁶⁷⁸⁹]+ треков выше 1 ГэВ в 16 направлениях из 16", page)
     assert (folder / "config" / "report_strings.yaml").read_bytes() == texts.read_bytes()
     record = json.loads((folder / "run.json").read_text(encoding="utf-8"))
     assert "config/report_strings.yaml" in [o["path"] for o in record["outputs"]]

@@ -1,11 +1,18 @@
-"""viz.scene — the scene in plan and in section, with the detectors and their fields of view.
+"""viz.scene — the scene in plan and in section with the detectors, and every detector with its cone.
 
-What is drawn, decided in roadmap 0.1-12 (`docs/notes/figures.md`, "Scene drawings"):
+What is drawn, decided in roadmap 0.1-12 and after its review of 1 December 2026
+(`docs/notes/figures.md`, "Scene drawings"):
 
-- Two figures, the plan (x–y) and the section (x–z), in the axes of the scene: the axes the bodies
-  are described in, turned about the vertical from ENU by `Site.scene_azimuth_deg`. One metre is
-  the same length on both axes of a panel; every panel has a scale bar, and the plan an arrow to
-  true north. The section shares its x axis with the plan and is seen looking along +y.
+- Two figures of the whole scene, the plan (x–y) and the section (x–z), in the axes of the scene:
+  the axes the bodies are described in, turned about the vertical from ENU by
+  `Site.scene_azimuth_deg`. One metre is the same length on both axes of a panel; every panel has
+  a scale bar, and the plan an arrow to true north. The section shares its x axis with the plan
+  and is seen looking along +y.
+- Where the axes point is written, not left to the header: the two ends of the x axis carry their
+  azimuth and compass point, computed from the site, "← 300° (WNW)" and "120° (ESE) →", and next
+  to the north arrow of a plan stand the azimuths of +x and +y. What lies at an end — "left bank",
+  "right bank" — is given by the caller (`x_ends`): a scene does not know it; `pipeline` gives the
+  banks of a canyon, whose left wall is the one at x = 0.
 - What is drawn is what Mulder is given: the bodies of the `Scene`, its niches cut and its
   anomalies in place; nothing comes from the configuration. A ground is a profile in the x–z
   plane extruded along y, so its section is the same at every y and is drawn with its layers;
@@ -17,18 +24,31 @@ What is drawn, decided in roadmap 0.1-12 (`docs/notes/figures.md`, "Scene drawin
   close-up of the detectors and of every body but the grounds — unless the close-up would cover
   most of the overview anyway (`CLOSE_UP_SHARE`), and then it has one panel.
 - A detector is a marker at its point — a square in a cut, a circle in the air, a diamond inside a
-  solid body —, an arrow along its normal and its cone of accepted lines of sight, all computed
-  from its `Pose` and the `Site`, never placed by eye. On the plan the cone is drawn where its
-  lines of sight cross one horizontal plane, the same for every detector of the figure and named
-  on it (`cone_plane_z_m`). In the section the cone is its projection onto the plane of the
-  section, and the part of it below the horizon, which a map does not count, is hatched; a cone
-  that holds the y axis covers every angle of the section and is left to the plan. The arrows are
-  the normal projected onto the panel: as long as `ARROW_SHARE` of its width for a normal in its
-  plane, shorter for one out of it.
+  solid body — and an arrow along its normal, both computed from its `Pose` and the `Site`, never
+  placed by eye. The arrows are the normal projected onto the panel: as long as `ARROW_SHARE` of
+  its width for a normal in its plane, shorter for one out of it. Its label has two lines, its
+  name and where its normal goes, "tilt 20° towards 300° (WNW)" (`Seen.looks`).
+- The plan and the section carry no cones: six of them hid the scene. The cone of a detector is on
+  a figure of its own (`detector_figure`), the section and the plan around that detector with the
+  bodies its cone reaches (`view_extents`) and no other detector. On its plan the cone is drawn
+  where its lines of sight cross one horizontal plane, named on the figure (`cone_plane_z_m`). In
+  its section the cone is its projection onto the plane of the section, and the part of it below
+  the horizon, which a map does not count, is hatched; a cone that holds the y axis covers every
+  angle of the section and is left to the plan.
+- Detectors whose points are closer than `CLOSE_MM` on the sheet would be one spot with one label.
+  Each keeps a small marker at its point, and its full marker with its label stands aside, joined
+  to the point by a thin line (`label_detectors`): no point moves, and every detector is named.
+- An anomaly is a hypothesis of the configuration, not something found: a dashed grey circle
+  labelled "hypothesis: <name>, Ø <diameter>, <change of density>". Grey is the colour of nothing
+  else; the detectors of a figure of the scene share one dark colour, and the detector of its own
+  figure, with its cone, is blue.
 - Sizes and type are those of `muoscene.viz.style`; labels in English.
 
-The drawn artists carry gids, so that a test reads back what was drawn: "muoscene-detector-<name>",
-"muoscene-normal-<name>", "muoscene-cone-<name>", "muoscene-hidden-<name>", "muoscene-body-<name>",
+The drawn artists carry gids, so that a test reads back what was drawn: "muoscene-detector-<name>"
+(the point), "muoscene-mark-<name>" and "muoscene-leader-<name>" (a marker drawn aside and its
+line), "muoscene-label-<name>", "muoscene-looks-<name>", "muoscene-normal-<name>",
+"muoscene-cone-<name>", "muoscene-hidden-<name>", "muoscene-body-<name>",
+"muoscene-hypothesis-<name>", "muoscene-end-<view>-x-low" and "…-high", "muoscene-axes",
 "muoscene-wall", "muoscene-limit", "muoscene-close-up", "muoscene-north", "muoscene-scale".
 
 matplotlib is imported inside the functions.
@@ -40,7 +60,7 @@ from __future__ import annotations
 
 import math
 import textwrap
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -66,12 +86,22 @@ PLAN_ASPECT = 1.0
 SECTION_ASPECT = 0.55
 OVERVIEW_ASPECT = (0.12, 1.0)
 """Height over width of the panels: a plan, the close-up of a section, the overview of a section."""
-CLUSTER_SHARE = 0.03
-"""Detectors closer than this share of the width of a panel get one label."""
+CLOSE_MM = 2.0
+"""Detectors whose points are closer than this on the sheet, mm, have their markers drawn apart."""
+COLUMN_MM = 5.0
+"""A marker drawn apart stands this far to the side of its point on the sheet, mm."""
+PITCH_MM = 6.0
+"""... and this far above or below the next one of its group, mm: the height of a label and a gap."""
+VIEW_MIN_M = 5.0
+"""The drawing of one detector holds at least this much on every side of it, m."""
 GROUND_COLOURS = ("#ece2c9", "#dbc9a3", "#c8af83", "#b39565", "#9d7d4a", "#86693b")
 STRUCTURE_COLOUR = "#a3a3a3"
-ANOMALY_COLOUR = "#b2182b"
-CONE_COLOURS = ("#1f77b4", "#d62728", "#2ca02c", "#9467bd", "#ff7f0e", "#17becf", "#8c564b", "#e377c2")
+HYPOTHESIS_COLOUR = "0.35"
+"""An anomaly is a hypothesis of the configuration: grey and dashed, the colour of no detector."""
+DETECTOR_COLOUR = "#1a1a1a"
+"""Every detector of a drawing of the whole scene: one colour, the names tell them apart."""
+CONE_COLOUR = "#1f77b4"
+"""The marker, the normal and the cone of the detector that a drawing of one detector is about."""
 WHERE = {
     "cut": ("s", "detector in a cut (niche)"),
     "air": ("o", "detector in the air"),
@@ -151,6 +181,7 @@ class Seen:
     normal     its normal, a unit vector; shape (3,)
     edge       unit directions along the edge of its cone; shape (CONE_SAMPLES, 3)
     where      "cut", "air" or "solid": the kind of body its point lies in
+    azimuth_deg, tilt_deg   the azimuth and the tilt of its normal, as in its `Pose`, degrees
     """
 
     name: str
@@ -160,6 +191,16 @@ class Seen:
     tan_max: float
     where: str
     colour: str
+    azimuth_deg: float = 0.0
+    tilt_deg: float = 0.0
+
+    @property
+    def looks(self) -> str:
+        """Where the normal goes, in words: "tilt 20° towards 300° (WNW)"."""
+        if self.tilt_deg == 0:
+            return "tilt 0°: the normal is vertical"
+        azimuth = self.azimuth_deg % 360.0
+        return f"tilt {self.tilt_deg:g}° towards {azimuth:g}° ({style.compass(azimuth)})"
 
 
 def seen(site: Site, scene: Scene, markers) -> tuple[Seen, ...]:
@@ -175,13 +216,26 @@ def seen(site: Site, scene: Scene, markers) -> tuple[Seen, ...]:
     kinds = {body.name: body.kind for body in scene.table_bodies}
     t = np.linspace(0.0, 2.0 * np.pi, CONE_SAMPLES, endpoint=False)
     out = []
-    for k, m in enumerate(markers):
+    for m in markers:
         point = site.scene_from_enu(np.array(m.pose.position_m, dtype=float))
         normal = site.scene_from_enu(m.pose.normal)
         edge = site.scene_from_enu(m.pose.direction(m.tan_max * np.cos(t), m.tan_max * np.sin(t)))
         kind = kinds[str(scene.locate(point))]
         where = kind if kind in ("cut", "air") else "solid"
-        out.append(Seen(m.name, point, normal, edge, m.tan_max, where, CONE_COLOURS[k % len(CONE_COLOURS)]))
+        pose = m.pose
+        out.append(
+            Seen(
+                m.name,
+                point,
+                normal,
+                edge,
+                m.tan_max,
+                where,
+                DETECTOR_COLOUR,
+                pose.azimuth_deg,
+                pose.tilt_deg,
+            )
+        )
     return tuple(out)
 
 
@@ -247,6 +301,46 @@ def extents(scene: Scene, detectors, view: str) -> tuple[Extent, Extent | None]:
     return overview, close
 
 
+def reached(detector: Seen, box) -> bool:
+    """Whether the cone of a detector reaches a box (its two corners, m) above the horizon: judged at
+    27 points of the box, its corners, the middles of its edges and faces and its centre."""
+    lo, hi = box
+    grid = np.array([[x, y, z] for x in (0.0, 0.5, 1.0) for y in (0.0, 0.5, 1.0) for z in (0.0, 0.5, 1.0)])
+    towards = lo + grid * (hi - lo) - detector.point_m
+    length = np.linalg.norm(towards, axis=1)
+    inside = length > 0
+    u = towards[inside] / length[inside, None]
+    cosine = 1.0 / math.sqrt(1.0 + detector.tan_max**2)
+    return bool(np.any((u @ detector.normal >= cosine) & (u[:, 2] > 0)))
+
+
+def view_extents(scene: Scene, detector: Seen) -> tuple[Extent, Extent]:
+    """The section and the plan of the drawing of one detector, m: the detector, the bodies other than
+    the grounds that its cone reaches (`reached`) and, in the section, the surface of the ground above
+    them; at least `VIEW_MIN_M` on every side of the detector, one metre the same on both axes."""
+    held = [
+        box
+        for body in scene.bodies
+        if not isinstance(body, Ground)
+        for box in _boxes(body)
+        if reached(detector, box)
+    ]
+    p = detector.point_m
+    least = (np.array(p) - VIEW_MIN_M, np.array(p) + VIEW_MIN_M)
+    out = []
+    for axes in ((0, 2), (0, 1)):
+        span = _span([*held, least], [p], axes)
+        if axes == (0, 2):
+            heights = [*span.b]
+            for ground in (b for b in scene.bodies if isinstance(b, Ground)):
+                x = np.linspace(*span.a, 201)
+                heights += [h for h in ground.surface_m(x) if np.isfinite(h)]
+                heights += [z for px, z in ground.profile_xz_m if span.a[0] <= px <= span.a[1]]
+            span = Extent(span.a, (min(heights), max(heights)))
+        out.append(span.padded(PAD_SHARE, PAD_MIN_M).shaped(1.0))
+    return out[0], out[1]
+
+
 def cone_plane_z_m(scene: Scene, detectors) -> float:
     """Elevation (m) of the plane where a plan draws the cones: the top of the highest solid body, and at
     least `PLANE_ABOVE_M` above the highest detector."""
@@ -309,17 +403,20 @@ def _wedge(apex, lo: float, hi: float, radius: float) -> np.ndarray:
 
 
 @style.styled
-def plan_figure(site: Site, scene: Scene, markers=(), *, title: str = "", footer=(), width="report"):
-    """The scene seen from above, with the detectors and where their cones cross one horizontal plane.
+def plan_figure(
+    site: Site, scene: Scene, markers=(), *, title: str = "", footer=(), width="report", x_ends=None
+):
+    """The scene seen from above, with the detectors and their normals; no cones (`detector_figure`).
 
     site, scene  the site and its scene (`Site.scene`)
     markers      the detectors, `Marker` objects
     title        the first line above the panels, such as the name of the run
     footer       lines under the panels
+    x_ends       what lies at the −x and the +x end of the scene, two names such as ("left bank",
+                 "right bank"), written with the azimuths of the ends; by default the azimuths alone
     """
     detectors = seen(site, scene, markers)
     overview, close = extents(scene, detectors, "plan")
-    plane = cone_plane_z_m(scene, detectors)
     psi = site.scene_azimuth_deg
     header = [
         f"{title} — plan" if title else "Plan",
@@ -327,30 +424,33 @@ def plan_figure(site: Site, scene: Scene, markers=(), *, title: str = "", footer
         " · one metre the same length on both axes",
     ]
     if detectors:
-        header.append(
-            f"Cones: where the lines of sight a detector accepts cross the plane z = {_signed(plane)} m"
-            " · arrows: the horizontal part of the normals"
-        )
+        header.append("Arrows: the horizontal part of the normals; a vertical normal has none")
     panels = [overview] if close is None else [overview, close]
     w = style.width_mm(width)
     panel = (w - 8.0) / len(panels)
-    handles = _legend(scene, detectors, "plan", plane)
+    handles = _legend(scene, detectors, "plan", None, cones=False)
     figure, axes, room = _layout(w, [panel * PLAN_ASPECT], len(panels), handles, header, footer)
     if close is None:
-        draw_plan(axes[0], site, scene, detectors, overview, plane_z_m=plane)
+        draw_plan(axes[0], site, scene, detectors, overview, cones=False, labels=False, x_ends=x_ends)
     else:
-        draw_plan(axes[0], site, scene, detectors, overview, details=False, frame=close)
+        draw_plan(
+            axes[0], site, scene, detectors, overview, details=False, frame=close, cones=False, x_ends=x_ends
+        )
         axes[0].set_title("the whole model", fontsize=style.FONT_PT)
-        draw_plan(axes[1], site, scene, detectors, close, plane_z_m=plane)
+        draw_plan(axes[1], site, scene, detectors, close, cones=False, labels=False, x_ends=x_ends)
         axes[1].set_title("around the detectors", fontsize=style.FONT_PT)
         axes[1].set_ylabel("")
     _finish(figure, room, handles, header, footer)
+    _label_after_layout(figure, [(axes[-1], detectors, (0, 1), {})])
     return figure
 
 
 @style.styled
-def section_figure(site: Site, scene: Scene, markers=(), *, title: str = "", footer=(), width="report"):
-    """The scene cut across y and seen along +y, with the detectors and their cones projected onto the cut.
+def section_figure(
+    site: Site, scene: Scene, markers=(), *, title: str = "", footer=(), width="report", x_ends=None
+):
+    """The scene cut across y and seen along +y, with the detectors and their normals; no cones
+    (`detector_figure`).
 
     Arguments as `plan_figure`.
     """
@@ -366,24 +466,85 @@ def section_figure(site: Site, scene: Scene, markers=(), *, title: str = "", foo
         " are, seen along y",
     ]
     if detectors:
-        header.append(
-            "Cones: the lines of sight a detector accepts, seen along y · arrows: the normals, seen along y"
-        )
+        header.append("Arrows: the normals, seen along y")
     panels = [overview] if close is None else [overview, close]
     w = style.width_mm(width) - 14.0
     heights = [w * p.height / p.width for p in panels]
-    handles = _legend(scene, detectors, "section", None)
+    handles = _legend(scene, detectors, "section", None, cones=False)
     figure, axes, room = _layout(style.width_mm(width), heights, 1, handles, header, footer)
     if close is None:
-        draw_section(axes[0], site, scene, detectors, overview)
+        draw_section(axes[0], site, scene, detectors, overview, cones=False, labels=False, x_ends=x_ends)
     else:
-        draw_section(axes[0], site, scene, detectors, overview, details=False, frame=close)
+        draw_section(
+            axes[0], site, scene, detectors, overview, details=False, frame=close, cones=False, x_ends=x_ends
+        )
         axes[0].set_title("the whole model", fontsize=style.FONT_PT)
         axes[0].set_xlabel("")
-        draw_section(axes[1], site, scene, detectors, close)
+        draw_section(axes[1], site, scene, detectors, close, cones=False, labels=False, x_ends=x_ends)
         axes[1].set_title("around the detectors", fontsize=style.FONT_PT)
     _finish(figure, room, handles, header, footer)
+    _label_after_layout(figure, [(axes[-1], detectors, (0, 2), {})])
     return figure
+
+
+@style.styled
+def detector_figure(
+    site: Site,
+    scene: Scene,
+    markers,
+    name: str,
+    *,
+    title: str = "",
+    footer=(),
+    width="report",
+    x_ends=None,
+):
+    """One detector: the section and the plan around it, with its cone and what the cone reaches.
+
+    name   the detector of `markers` to draw; the others are left out
+    The other arguments as `plan_figure`. The panels hold the detector and the bodies its cone reaches
+    (`view_extents`); the cone is drawn as `draw_section` and `draw_plan` draw it.
+    """
+    chosen = [d for d in seen(site, scene, markers) if d.name == name]
+    if not chosen:
+        given = ", ".join(m.name for m in markers) or "none given"
+        raise ValueError(f"no detector {name!r} to draw: {given}")
+    d = replace(chosen[0], colour=CONE_COLOUR)
+    section, plan = view_extents(scene, d)
+    plane = cone_plane_z_m(scene, [d])
+    x, y, z = d.point_m
+    header = [
+        f"{title} — {name}" if title else name,
+        f"{name}: {d.looks} · at x {_signed(x)}, y {_signed(y)}, z {_signed(z)} m of the scene"
+        " · one metre the same length on both axes",
+        "Cone: the lines of sight the detector accepts — in the section seen along y, on the plan where"
+        f" they cross the plane z = {_signed(plane)} m · arrow: the normal",
+    ]
+    if section_angles(d) is None:
+        header.append("Seen along y the cone covers every angle of the section: it is drawn on the plan only")
+    w = style.width_mm(width)
+    handles = _legend(scene, [d], "detector", plane)
+    figure, axes, room = _layout(w, [(w - 8.0) / 2], 2, handles, header, footer)
+    draw_section(axes[0], site, scene, [d], section, labels=False, x_ends=x_ends)
+    axes[0].set_title("section, seen along +y", fontsize=style.FONT_PT)
+    draw_plan(axes[1], site, scene, [d], plan, plane_z_m=plane, labels=False, x_ends=x_ends)
+    axes[1].set_title("plan, seen from above", fontsize=style.FONT_PT)
+    _finish(figure, room, handles, header, footer)
+    _label_after_layout(figure, [(axes[0], [d], (0, 2), {}), (axes[1], [d], (0, 1), {})])
+    return figure
+
+
+ALONG_Y = " (looks along y: see the plan)"
+
+
+def _label_after_layout(figure, panels) -> None:
+    """Lay the figure out, then mark and name the detectors of its panels: how far apart two of them
+    are on the sheet is known only then."""
+    if not any(detectors for _, detectors, _, _ in panels):
+        return
+    figure.draw_without_rendering()
+    for ax, detectors, axes, notes in panels:
+        label_detectors(ax, [(d, d.point_m[list(axes)], notes.get(d.name, "")) for d in detectors])
 
 
 def _layout(width_mm: float, heights_mm, columns: int, handles, header, footer):
@@ -424,15 +585,33 @@ def _finish(figure, room, handles, header, footer) -> None:
     _texts(figure, header, [*footer, f"muoscene {__version__} · the scene as built for Mulder"])
 
 
-def draw_plan(ax, site, scene, detectors, extent, *, details=True, frame=None, plane_z_m=None):
+def draw_plan(
+    ax,
+    site,
+    scene,
+    detectors,
+    extent,
+    *,
+    details=True,
+    frame=None,
+    plane_z_m=None,
+    cones=True,
+    labels=True,
+    x_ends=None,
+):
     """Draw the plan of a scene on an Axes, within `extent`.
 
     detectors   what `seen` returned
     details     whether to draw the names, the normals, the cones and the elevations of the surface
     frame       an `Extent` to outline, the close-up of an overview
     plane_z_m   the plane of the cones, by default `cone_plane_z_m`
+    cones       whether to draw the cones
+    labels      whether to mark and name the detectors now (`label_detectors`); a figure does it after
+                its layout, when the distances on the sheet are known
+    x_ends      as in `plan_figure`
     """
     _frame(ax, extent, "x of the scene, m", "y of the scene, m")
+    _ends(ax, site, "plan", x_ends)
     colours = _colours(scene)
     for body in scene.bodies:
         _plan_body(ax, body, extent, details, colours)
@@ -442,24 +621,29 @@ def draw_plan(ax, site, scene, detectors, extent, *, details=True, frame=None, p
     plane = cone_plane_z_m(scene, detectors) if plane_z_m is None else plane_z_m
     for d in detectors:
         if details:
-            _cone(ax, plan_cone(d, plane, far), d, f"muoscene-cone-{d.name}")
+            if cones:
+                _cone(ax, plan_cone(d, plane, far), d, f"muoscene-cone-{d.name}")
             horizontal = d.normal[:2]
             if np.hypot(*horizontal) > 0.02:
                 _arrow(ax, d.point_m[:2], horizontal, ARROW_SHARE * extent.width, d)
-        _marker(ax, d.point_m[:2], d, small=not details)
-    if details:
-        _labels(ax, [(d, d.point_m[:2], "") for d in detectors], extent)
-    _north(ax, extent, site.scene_from_enu(np.array([0.0, 1.0, 0.0]))[:2])
+        else:
+            _marker(ax, d.point_m[:2], d, small=True)
+    if details and labels:
+        label_detectors(ax, [(d, d.point_m[:2], "") for d in detectors])
+    _north(ax, extent, site)
     _scale(ax, extent)
 
 
-def draw_section(ax, site, scene, detectors, extent, *, details=True, frame=None):
+def draw_section(
+    ax, site, scene, detectors, extent, *, details=True, frame=None, cones=True, labels=True, x_ends=None
+):
     """Draw the section of a scene across y on an Axes, within `extent`; arguments as `draw_plan`.
 
     A detector whose cone holds the y axis is drawn without its cone, and its label says to look at the
     plan: seen along y such a cone covers every angle of the section.
     """
     _frame(ax, extent, "x of the scene, m", "z, m")
+    _ends(ax, site, "section", x_ends)
     colours = _colours(scene)
     for body in scene.bodies:
         _section_body(ax, body, details, colours)
@@ -470,10 +654,10 @@ def draw_section(ax, site, scene, detectors, extent, *, details=True, frame=None
     for d in detectors:
         apex = d.point_m[[0, 2]]
         if details:
-            angles = section_angles(d)
+            angles = section_angles(d) if cones else ()
             if angles is None:
-                notes[d.name] = " (looks along y: see the plan)"
-            else:
+                notes[d.name] = ALONG_Y
+            elif cones:
                 counted, hidden = _split(*angles)
                 for k, (a, b) in enumerate(counted):
                     _cone(
@@ -489,9 +673,10 @@ def draw_section(ax, site, scene, detectors, extent, *, details=True, frame=None
             projected = d.normal[[0, 2]]
             if np.hypot(*projected) > 0.02:
                 _arrow(ax, apex, projected, ARROW_SHARE * extent.width, d)
-        _marker(ax, apex, d, small=not details)
-    if details:
-        _labels(ax, [(d, d.point_m[[0, 2]], notes.get(d.name, "")) for d in detectors], extent)
+        else:
+            _marker(ax, apex, d, small=True)
+    if details and labels:
+        label_detectors(ax, [(d, d.point_m[[0, 2]], notes.get(d.name, "")) for d in detectors])
     _scale(ax, extent)
 
 
@@ -518,8 +703,12 @@ def _material(scene: Scene, part, name: str) -> str:
     return f"{what}, {info.density_g_cm3:.2f} g/cm³"
 
 
-def _legend(scene: Scene, detectors, view: str, plane_z_m) -> list:
-    """The lines of the legend of a figure: what every colour, line and marker means."""
+def _legend(scene: Scene, detectors, view: str, plane_z_m, cones: bool = True) -> list:
+    """The lines of the legend of a figure: what every colour, line and marker means.
+
+    view   "plan", "section" or "detector": the section and the plan of one detector
+    cones  whether the figure draws cones
+    """
     from matplotlib.lines import Line2D
     from matplotlib.patches import Patch
 
@@ -536,7 +725,7 @@ def _legend(scene: Scene, detectors, view: str, plane_z_m) -> list:
             out.append(Patch(fc=colours[part.name], ec="none", label=_wrap(label)))
     if grounds:
         out.append(Line2D([], [], color="0.2", lw=0.8, ls="-.", label="limit of the model"))
-    if view == "plan" and any(_walls(g) for g in grounds):
+    if view != "section" and any(_walls(g) for g in grounds):
         out.append(Line2D([], [], color="0.15", lw=1.4, label="wall: a vertical step of the ground"))
     groups: dict = {}
     for body in (b for b in scene.bodies if isinstance(b, Structure)):
@@ -557,10 +746,10 @@ def _legend(scene: Scene, detectors, view: str, plane_z_m) -> list:
             Line2D(
                 [],
                 [],
-                color=ANOMALY_COLOUR,
+                color=HYPOTHESIS_COLOUR,
                 lw=0.9,
                 ls="--",
-                label=_wrap(f"anomaly, change of density: {parts}"),
+                label=_wrap(f"hypothesis of the configuration, a change of density: {parts}"),
             )
         )
     for where in WHERE:
@@ -571,15 +760,36 @@ def _legend(scene: Scene, detectors, view: str, plane_z_m) -> list:
                     [], [], ls="none", marker=shape, ms=4.5, mfc="white", mec="black", mew=0.5, label=label
                 )
             )
-    if detectors:
-        cone = (
-            f"cone: where the lines of sight of a detector cross z = {_signed(plane_z_m)} m"
-            if view == "plan"
-            else "cone: the lines of sight a detector accepts, seen along y"
+    if len(detectors) > 1:
+        out.append(
+            Line2D(
+                [],
+                [],
+                color="0.3",
+                lw=0.4,
+                marker="o",
+                ms=4.5,
+                mfc="white",
+                mec="black",
+                mew=0.5,
+                label=_wrap(
+                    f"detectors closer than {CLOSE_MM:g} mm on the sheet: each marker drawn aside and"
+                    " joined to its point"
+                ),
+            )
         )
-        out.append(Patch(fc="0.5", alpha=0.3, ec="0.3", lw=0.6, label=_wrap(cone)))
-    if view == "section" and any(
-        (angles := section_angles(d)) is not None and _split(*angles)[1] for d in detectors
+    if detectors and cones:
+        cone = {
+            "plan": f"cone: where the lines of sight of a detector cross z = {_signed(plane_z_m)} m",
+            "section": "cone: the lines of sight a detector accepts, seen along y",
+            "detector": "cone: the lines of sight the detector accepts",
+        }[view]
+        colour = detectors[0].colour if view == "detector" else "0.5"
+        out.append(Patch(fc=colour, alpha=0.3, ec=colour, lw=0.6, label=_wrap(cone)))
+    if (
+        cones
+        and view != "plan"
+        and any((angles := section_angles(d)) is not None and _split(*angles)[1] for d in detectors)
     ):
         out.append(
             Patch(fc="none", ec="0.3", lw=0.4, hatch="////", label="cone below the horizon: not counted")
@@ -607,6 +817,39 @@ def _frame(ax, extent: Extent, xlabel: str, ylabel: str) -> None:
     ax.set_xlabel(xlabel)
     ax.set_ylabel(ylabel)
     ax.set_facecolor("white")
+
+
+END_OFFSET_PT = 27.0
+"""The names of the ends of the x axis stand this far under the panel, points: under its label."""
+
+
+def _ends(ax, site: Site, view: str, x_ends) -> None:
+    """Name the two ends of the x axis by their azimuth and compass point, computed from the site, and
+    by `x_ends`, what the caller says lies there."""
+    low, high = ("", "") if x_ends is None else x_ends
+    psi = site.scene_azimuth_deg
+
+    def words(name: str, azimuth: float) -> str:
+        azimuth %= 360.0
+        return f"{name + ', ' if name else ''}{azimuth:g}° ({style.compass(azimuth)})"
+
+    ends = (
+        ("low", "← " + words(low, psi + 270.0), 0.0, "left"),
+        ("high", words(high, psi + 90.0) + " →", 1.0, "right"),
+    )
+    for key, text, x, ha in ends:
+        ax.annotate(
+            text,
+            (x, 0.0),
+            xycoords="axes fraction",
+            xytext=(0.0, -END_OFFSET_PT),
+            textcoords="offset points",
+            ha=ha,
+            va="top",
+            fontsize=style.TICK_PT,
+            annotation_clip=False,
+            gid=f"muoscene-end-{view}-x-{key}",
+        )
 
 
 def _plan_body(ax, body, extent: Extent, details: bool, colours: dict) -> None:
@@ -732,7 +975,7 @@ def _anomaly(ax, body, centre, details: bool) -> None:
             centre,
             r,
             fc="none",
-            ec=ANOMALY_COLOUR,
+            ec=HYPOTHESIS_COLOUR,
             lw=0.9,
             ls="--",
             zorder=5,
@@ -740,16 +983,21 @@ def _anomaly(ax, body, centre, details: bool) -> None:
         )
     )
     if details:
+        low, high = ax.get_xlim()  # a label near a side of the panel grows away from it
+        share = (centre[0] - low) / (high - low)
         ax.annotate(
-            body.name,
+            f"hypothesis: {body.name}\nØ {2.0 * r:g} m, {_percent(body.drho_rel)}",
             (centre[0], centre[1] + r),
             xytext=(0, 2),
             textcoords="offset points",
-            ha="center",
+            ha="left" if share < 0.2 else "right" if share > 0.8 else "center",
             va="bottom",
             fontsize=style.TICK_PT,
-            color=ANOMALY_COLOUR,
+            color=HYPOTHESIS_COLOUR,
+            linespacing=1.1,
             zorder=11,
+            gid=f"muoscene-hypothesis-{body.name}",
+            bbox={"boxstyle": "round,pad=0.1", "fc": "white", "ec": "none", "alpha": 0.7},
         )
 
 
@@ -781,9 +1029,9 @@ def _arrow(ax, base, projected, length: float, d: Seen) -> None:
     )
 
 
-def _marker(ax, point, d: Seen, small: bool) -> None:
+def _marker(ax, point, d: Seen, small: bool, gid: str = "muoscene-detector-") -> None:
     shape, _ = WHERE[d.where]
-    ax.plot(
+    (line,) = ax.plot(
         [point[0]],
         [point[1]],
         shape,
@@ -792,36 +1040,168 @@ def _marker(ax, point, d: Seen, small: bool) -> None:
         mec="black",
         mew=0.5,
         zorder=9,
-        gid=f"muoscene-detector-{d.name}",
+        gid=gid + d.name,
     )
+    line.set_in_layout(False)
 
 
-def _labels(ax, placed, extent: Extent) -> None:
-    """One label for every group of detectors closer than `CLUSTER_SHARE` of the width of the panel."""
-    groups: list[list] = []
-    for d, point, note in placed:
-        for group in groups:
-            if np.hypot(*(np.asarray(point) - group[0][1])) < CLUSTER_SHARE * extent.width:
-                group.append((d, np.asarray(point), note))
-                break
-        else:
-            groups.append([(d, np.asarray(point), note)])
-    groups.sort(key=lambda group: (group[0][1][0], group[0][1][1]))
-    for k, group in enumerate(groups):  # below and above in turn, from left to right: no two collide
-        names = [d.name for d, _, _ in group]
-        colour = group[0][0].colour if len(group) == 1 else "black"
-        ax.annotate(
-            ", ".join(d.name + note for d, _, note in group),
-            tuple(group[0][1]),
-            xytext=(5, -9) if k % 2 == 0 else (5, 4),
-            textcoords="offset points",
-            fontsize=style.TICK_PT,
-            fontweight="bold",
-            color=colour,
-            zorder=10,
-            gid="muoscene-label-" + ",".join(names),
-            bbox={"boxstyle": "round,pad=0.1", "fc": "white", "ec": "none", "alpha": 0.7},
+LABEL_GAP_MM = 2.0
+"""Between a marker and its label, mm."""
+LABEL_HEIGHT_MM = 5.0
+"""The two lines of a label, mm."""
+MARK_MM = 1.2
+"""Half the room a marker needs, mm."""
+
+
+def _column(points, width: float, side: float, shift: float):
+    """Where the markers of a group and the boxes they and their labels need stand on the sheet, mm.
+
+    points  the points of the group, from the top down; width  of the widest label
+    side    +1 for labels to the right of the markers, −1 to the left; shift  of the labels, upwards
+    A detector alone keeps its marker at its point and only its label is shifted; the markers of a
+    group stand in a column `COLUMN_MM` aside of the middle of the group and are shifted with it.
+    """
+    n = len(points)
+    centre = np.mean(points, axis=0)
+    marks, boxes = [], []
+    for k, point in enumerate(points):
+        x, y = (point[0], point[1]) if n == 1 else (centre[0] + side * COLUMN_MM, centre[1] + shift)
+        y += ((n - 1) / 2 - k) * PITCH_MM
+        marks.append((x, y))
+        if n == 1:
+            y += shift
+        near, far = x + side * LABEL_GAP_MM, x + side * (LABEL_GAP_MM + width)
+        boxes.append((min(near, far), y - LABEL_HEIGHT_MM / 2, max(near, far), y + LABEL_HEIGHT_MM / 2))
+    if n > 1:  # the markers drawn aside need their room as well
+        boxes += [(x - MARK_MM, y - MARK_MM, x + MARK_MM, y + MARK_MM) for x, y in marks]
+    return marks, boxes
+
+
+def _free(boxes, taken, panel) -> bool:
+    """Whether every box lies inside the panel and on nothing already there; all (x0, y0, x1, y1), mm."""
+    x0, y0, x1, y1 = panel
+    for a0, b0, a1, b1 in boxes:
+        if a0 < x0 or a1 > x1 or b0 < y0 or b1 > y1:
+            return False
+        if any(a0 < t2 and t0 < a1 and b0 < t3 and t1 < b1 for t0, t1, t2, t3 in taken):
+            return False
+    return True
+
+
+def label_detectors(ax, placed) -> None:
+    """Mark and name the detectors of a panel, and write where the normal of each goes.
+
+    placed   for every detector: what `seen` returned for it, its point on the panel (m) and a note
+             to follow its name
+
+    A detector alone has its marker at its point. Detectors whose points are closer than `CLOSE_MM`
+    on the sheet are a group: each keeps a small marker at its point, and its full marker stands
+    aside, in a column `COLUMN_MM` from the group and `PITCH_MM` apart, joined to the point by a thin
+    line. So every detector has a marker and a label of its own, and no point moves. A label has two
+    lines, the name and `Seen.looks`; it goes to the side of the panel with more room — for a detector
+    alone, to the side its arrow does not point to —, and up or down, or to the other side, as little
+    as it takes not to lie on a text or a marker already there, for a detector alone on the arrow of a
+    normal, or outside the panel; when no place is free, it stays where it would be first. The sizes
+    are those of the sheet: the Axes must have its final place, so a figure calls this after its layout.
+    """
+    from .maps import CHARACTER_EM, PT_MM
+
+    placed = [(d, np.asarray(point, dtype=float), note) for d, point, note in placed]
+    if not placed:
+        return
+    per_mm = ax.figure.dpi / style.MM_PER_INCH
+
+    def data(point_mm):
+        return ax.transData.inverted().transform(np.asarray(point_mm, dtype=float) * per_mm)
+
+    at = ax.transData.transform(np.array([p for _, p, _ in placed])) / per_mm
+    corners = ax.transData.transform(np.column_stack([ax.get_xlim(), ax.get_ylim()])) / per_mm
+    (x0, y0), (x1, y1) = corners.min(axis=0), corners.max(axis=0)
+    groups: list[list[int]] = []
+    for i in range(len(placed)):  # single link: a detector joins every group it is close to
+        near = [g for g in groups if any(np.hypot(*(at[i] - at[j])) < CLOSE_MM for j in g)]
+        for g in near:
+            groups.remove(g)
+        groups.append(sorted([i, *(j for g in near for j in g)]))
+    groups.sort(key=lambda g: (-len(g), *np.round(at[g].mean(axis=0), 6)))
+    renderer = ax.figure.canvas.get_renderer()
+    taken: list[tuple[float, float, float, float]] = []
+    for written in ax.texts:  # what the panel already says: the labels keep off it
+        if written.get_text().strip():
+            box = written.get_window_extent(renderer)
+            taken.append((box.x0 / per_mm, box.y0 / per_mm, box.x1 / per_mm, box.y1 / per_mm))
+    taken += [(x - MARK_MM, y - MARK_MM, x + MARK_MM, y + MARK_MM) for x, y in at]  # ... and off the points
+    arrows = []  # the normals: the label of a detector alone keeps off them as well
+    for arrow in ax.findobj(lambda a: str(a.get_gid()).startswith("muoscene-normal-")):
+        ends = ax.transData.transform(np.array([arrow.xyann, arrow.xy])) / per_mm
+        arrows.append((*(ends.min(axis=0) - 0.5), *(ends.max(axis=0) + 0.5)))
+    for group in groups:
+        group.sort(key=lambda i: (-round(at[i][1], 6), round(at[i][0], 6), placed[i][0].name))
+        n = len(group)
+        centre = at[group].mean(axis=0)
+        width = 1.0 + PT_MM * CHARACTER_EM * max(
+            max(1.12 * style.TICK_PT * len(placed[i][0].name + placed[i][2]) for i in group),
+            max(style.FOOTER_PT * len(placed[i][0].looks) for i in group),
         )
+        sides = (1.0, -1.0) if x1 - centre[0] >= centre[0] - x0 else (-1.0, 1.0)
+        if n == 1:  # a detector alone: its label first on the side its arrow does not point to
+            arrow = ax.findobj(
+                lambda a, name=placed[group[0]][0].name: a.get_gid() == f"muoscene-normal-{name}"
+            )
+            lean = float(arrow[0].xy[0] - arrow[0].xyann[0]) if arrow else 0.0
+            if lean:
+                sides = (-1.0, 1.0) if lean > 0 else (1.0, -1.0)
+        points = [at[i] for i in group]
+        panel = (x0, y0, x1, y1)
+        reach = int(2 * (n + 1) * PITCH_MM)  # up or down by whole millimetres, the nearest place first
+        tried = [(side, float(k)) for k in sorted(range(-reach, reach + 1), key=abs) for side in sides]
+        busy = taken + arrows if n == 1 else taken
+        fits = (c for c in tried if _free(_column(points, width, *c)[1], busy, panel))
+        side, shift = next(fits, tried[0])
+        marks, boxes = _column(points, width, side, shift)
+        taken += boxes
+        for k, i in enumerate(group):
+            d, point, note = placed[i]
+            if n > 1:
+                _marker(ax, point, d, small=True)
+                mark = data(marks[k])
+                (line,) = ax.plot(
+                    [point[0], mark[0]],
+                    [point[1], mark[1]],
+                    color="0.3",
+                    lw=0.4,
+                    zorder=8.5,
+                    gid=f"muoscene-leader-{d.name}",
+                )
+                line.set_in_layout(False)
+                _marker(ax, mark, d, small=False, gid="muoscene-mark-")
+            else:
+                _marker(ax, point, d, small=False)
+            a0, b0, a1, b1 = boxes[k]
+            anchor = data(((a0 if side > 0 else a1), (b0 + b1) / 2))
+            common = {
+                "ha": "left" if side > 0 else "right",
+                "zorder": 10,
+                "clip_on": False,
+                "bbox": {"boxstyle": "round,pad=0.1", "fc": "white", "ec": "none", "alpha": 0.7},
+            }
+            lines = (
+                ("label", d.name + note, "bottom", style.TICK_PT, "bold"),
+                ("looks", d.looks, "top", style.FOOTER_PT, "normal"),
+            )
+            for key, words, va, size, weight in lines:
+                written = ax.text(
+                    anchor[0],
+                    anchor[1],
+                    words,
+                    va=va,
+                    fontsize=size,
+                    fontweight=weight,
+                    color=d.colour,
+                    gid=f"muoscene-{key}-{d.name}",
+                    **common,
+                )
+                written.set_in_layout(False)
 
 
 def _outline(ax, frame: Extent) -> None:
@@ -875,8 +1255,10 @@ def _scale(ax, extent: Extent) -> None:
     )
 
 
-def _north(ax, extent: Extent, north) -> None:
-    """An arrow to true north in the lower right corner of a plan."""
+def _north(ax, extent: Extent, site: Site) -> None:
+    """An arrow to true north in the lower right corner of a plan and, next to it, the azimuths that
+    +x and +y of the scene point to."""
+    north = site.scene_from_enu(np.array([0.0, 1.0, 0.0]))[:2]
     north = np.asarray(north, dtype=float) / np.hypot(*north)
     length = 0.1 * min(extent.width, extent.height)
     centre = np.array([extent.a[1] - 0.09 * extent.width, extent.b[0] + 0.12 * extent.height])
@@ -899,4 +1281,18 @@ def _north(ax, extent: Extent, north) -> None:
         fontsize=style.FONT_PT,
         fontweight="bold",
         zorder=12,
+    )
+    psi = site.scene_azimuth_deg
+    ends = (("x", (psi + 90.0) % 360.0), ("y", psi % 360.0))
+    towards = [f"+{axis} towards {azimuth:g}° ({style.compass(azimuth)})" for axis, azimuth in ends]
+    ax.text(
+        centre[0] - 0.07 * extent.width,
+        centre[1],
+        "\n".join(towards),
+        ha="right",
+        va="center",
+        fontsize=style.TICK_PT,
+        zorder=12,
+        gid="muoscene-axes",
+        bbox={"boxstyle": "round,pad=0.1", "fc": "white", "ec": "none", "alpha": 0.7},
     )

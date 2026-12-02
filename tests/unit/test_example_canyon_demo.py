@@ -221,8 +221,31 @@ def test_what_the_report_says_of_a_detector(result):
     assert "away from its wall, across the canyon" in r22 and "856 of them see open sky." in r22
     assert "ground in 468, layer 1 in 228, left pier piles in 20, left pier cap in 12 and void in 6." in r22
     assert (
-        "| L12n | left wall, 12 m down, niche | 20° towards 300° (west-north-west) | 60 | 1.771·10⁶ |" in text
+        "| L12n | left wall, 12 m down, niche | 20° towards 300° (west-north-west) | 60 | 1.771·10⁶ in 1324"
+        " of 1324 |" in text
     )
+    # Review of 1 December 2026. R22: 4.943·10⁶ tracks above 1 GeV and 2.642·10⁵ above 0.2 GeV read as fewer
+    # tracks above a lower threshold; above 0.2 GeV the sum is over 400 of its 1324 directions. Every sum now
+    # says its directions, and the thresholds are compared in the directions both have
+    l22n = text[text.index("### L22n") : text.index("### L22w")]
+    for name, section, without in (("R22", r22, 924), ("L22n", l22n, 334)):
+        counts = [e["counts"].sel(detector=name, hypothesis="none").values for e in result.maps.values()]
+        held = [e["status"].sel(detector=name, hypothesis="none").values == 0 for e in result.maps.values()]
+        assert list(result.maps) == [1.0, 0.2] and [int(h.sum()) for h in held] == [1324, 1324 - without]
+        both = held[0] & held[1]
+        above_1, above_02 = (float(c[both].sum()) for c in counts)
+        assert content.common_directions(result.maps, name, "none") == (1324 - without, [above_1, above_02])
+        assert above_02 > above_1 and above_1 < float(np.nansum(counts[0]))
+        assert (
+            f"{number(float(np.nansum(counts[0])))} muon tracks above 1 GeV in 1324 of the 1324 directions"
+            f" and {number(float(np.nansum(counts[1])))} muon tracks above 0.2 GeV in {1324 - without} of the"
+            " 1324 directions. The thresholds do not have a number in the same directions, so these sums are"
+            f" not to be compared with one another. In the {1324 - without} directions with a number above"
+            f" every threshold: {number(above_1)} above 1 GeV and {number(above_02)} above 0.2 GeV."
+        ) in section, name
+    assert "4.943·10⁶ muon tracks above 1 GeV in 1324 of the 1324 directions and 2.642·10⁵ muon" in r22
+    assert "2.293·10⁶ muon tracks above 1 GeV in 1324 of the 1324 directions and 1.968·10⁶ muon" in l22n
+    assert "void (a hypothesis: -100 % of the density of ground)" in text and "anomaly" not in text
 
 
 def copy_with_lines(tmp_path, *lines):

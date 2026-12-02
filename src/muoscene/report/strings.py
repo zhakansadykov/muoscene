@@ -48,16 +48,18 @@ ENGLISH = {
     " points of detectors are given in ENU — x east, y north, z up from the origin of the site.",
     "body.solid": "{name} ({kind}, {density} g/cm³)",
     "body.cut": "{name} (a cut, air)",
-    "body.anomaly": "{name} (an anomaly, {change} of the density of {host})",
+    "body.anomaly": "{name} (a hypothesis: {change} of the density of {host})",
     "kind.ground": "ground",
     "kind.layer": "a layer of the ground",
     "kind.structure": "a structure",
     "scene.bodies": "Bodies: {bodies}.",
-    "scene.plan": "The scene from above. The cones are where the lines of sight a detector accepts cross"
-    " one horizontal plane, named on the drawing; the arrows are the horizontal part of the normals.",
+    "scene.plan": "The scene from above, with the detectors; the arrows are the horizontal part of their"
+    " normals, and the ends of the x axis are named by their azimuth. Detectors that would lie on one"
+    " another are drawn aside, each joined to its point by a line. The cone of a detector is on the"
+    " drawing of that detector, below.",
     "scene.section": "The scene cut across y and seen along it. The ground is the same at every y; the"
-    " other bodies and the detectors are drawn where they are. A cone is the lines of sight a detector"
-    " accepts, seen along y; a hatched part lies below the horizon and is not counted.",
+    " other bodies and the detectors are drawn where they are, the normals as seen along y. A dashed grey"
+    " circle is a hypothesis of the configuration, not something found.",
     "scene.none": "The scene was not drawn: the run was made with --no-figures.",
     # the summary
     "summary.title": "The detectors at a glance",
@@ -66,7 +68,8 @@ ENGLISH = {
     "summary.head.where": "Where",
     "summary.head.looks": "Normal",
     "summary.head.days": "Days",
-    "summary.head.tracks": "Tracks above {threshold} GeV",
+    "summary.head.tracks": "Tracks above {threshold} GeV, in the directions with a number",
+    "summary.tracks": "{n} in {defined} of {accepted}",
     "summary.head.open": "Directions of open sky",
     "summary.head.change": "{hypothesis}: largest change of a direction",
     "summary.open": "{open} of {accepted}",
@@ -120,9 +123,17 @@ ENGLISH = {
     "looks.summary.flat": "up",
     "looks.summary.tilted": "{tilt}° towards {azimuth}° ({compass})",
     # what it is expected to see
+    "looks.view": "{name}: the section and the plan around it. The cone is the lines of sight it"
+    " accepts — in the section seen along y, on the plan where they cross the horizontal plane named"
+    " on the drawing; the arrow is its normal. A dashed grey circle is a hypothesis of the configuration.",
     "sees.title": "What it is expected to see",
     "sees.tracks": "Under the hypothesis {first}, in {days} days: {tracks}.",
-    "sees.tracks.one": "{n} muon tracks above {threshold} GeV",
+    "sees.tracks.one": "{n} muon tracks above {threshold} GeV in {defined} of the {accepted} directions",
+    "sees.common": "The thresholds do not have a number in the same directions, so these sums are not to be"
+    " compared with one another. In the {n} directions with a number above every threshold: {tracks}.",
+    "sees.common.one": "{n} above {threshold} GeV",
+    "sees.common.none": "The thresholds do not have a number in the same directions, and no direction has"
+    " one above every threshold: these sums are not to be compared with one another.",
     "sees.change": "Under the hypothesis {hypothesis}: {added} tracks above {threshold} GeV ({share}), up"
     " to {largest} in one direction, at azimuth {azimuth}°, {elevation}° above the horizon.",
     "sees.nothing": "The hypothesis {hypothesis} changes nothing here above {threshold} GeV.",
@@ -139,7 +150,8 @@ ENGLISH = {
     "sees.sheet": "{name} above {threshold} GeV: expected tracks, opacity and transmission under {first},"
     " and the ratio of the counts under every other hypothesis to them. Each square is one direction,"
     " seen from the sky; the cross is the normal, the circle the zenith, N, E, S, W the compass, the"
-    " thick line the horizon.",
+    " thick line the horizon. Every ratio of this run is drawn on one scale, {low} to {high}; an arrow"
+    " at an end of a colour bar means values beyond it.",
     "sees.no_sheet": "No maps were drawn: the run was made with --no-figures.",
     # the check against Mulder
     "check.title": "How the calculation was checked",

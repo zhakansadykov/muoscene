@@ -177,6 +177,7 @@ runs/20261128-082239_canyon_demo_ea861d65/
   figures/canyon_demo_flux_<altitude>m.png            the flux of each of the four tables
   figures/canyon_demo_scene_plan.png, figures/canyon_demo_scene_section.png
                                                       the scene in plan and in section (roadmap 0.1-12)
+  figures/canyon_demo_<detector>_view.png             every detector with its cone, six (0.1-12, review)
 ```
 
 ```bash

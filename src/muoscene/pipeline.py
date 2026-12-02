@@ -645,14 +645,24 @@ def markers(built: Built) -> tuple:
 
 SCENE_VIEWS = ("plan", "section")
 """The drawings of a scene, `<name of the run>_scene_<view>.png`."""
+VIEW = "{run}_{detector}_view.png"
+"""The drawing of one detector of a run."""
+
+
+def stem(detector: str) -> str:
+    """The name of a detector as the names of its files have it: without its spaces."""
+    return detector.replace(" ", "")
 
 
 def scene_figures(built: Built, folder) -> list:
     """Draw the scene of a run in plan and in section with its detectors into `folder`; returns the paths.
 
-    The files are `<name>_scene_plan.png` and `<name>_scene_section.png`; they are drawn from the
-    scene as built and the poses of the detectors (`muoscene.viz.scene`), and their footer names
-    the configuration and, for one marked `# PRIVATE-SITE`, says so. About 1 s for a canyon.
+    The files are `<name>_scene_plan.png` and `<name>_scene_section.png`, the whole scene with the
+    detectors and their normals, and for every detector `<name>_<detector>_view.png`, the section and
+    the plan around it with its cone (`VIEW`; the spaces of the name of the detector left out). They
+    are drawn from the scene as built and the poses of the detectors (`muoscene.viz.scene`), and their
+    footer names the configuration and, for one marked `# PRIVATE-SITE`, says so. In a canyon the ends
+    of the x axis are named by its banks: the left wall is the one at x = 0 (`geometry.canyon`).
     """
     from .provenance import PRIVATE_MARKER
     from .viz import scene, style
@@ -664,9 +674,14 @@ def scene_figures(built: Built, folder) -> list:
         footer.insert(0, f"{PRIVATE_MARKER}: a scene of a real object, keep it out of the repository")
     drawn = markers(built)
     out = []
+    ends = ("left bank", "right bank") if built.canyon is not None else None
+    common = {"title": built.run.name, "footer": footer, "x_ends": ends}
     for view, draw in zip(SCENE_VIEWS, (scene.plan_figure, scene.section_figure), strict=True):
-        figure = draw(built.site, built.scene, drawn, title=built.run.name, footer=footer)
+        figure = draw(built.site, built.scene, drawn, **common)
         out.append(style.save(figure, folder / f"{built.run.name}_scene_{view}.png"))
+    for placed in built.detectors:
+        figure = scene.detector_figure(built.site, built.scene, drawn, placed.name, **common)
+        out.append(style.save(figure, folder / VIEW.format(run=built.run.name, detector=stem(placed.name))))
     return out
 
 

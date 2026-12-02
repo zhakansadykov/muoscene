@@ -200,3 +200,13 @@ def number(x: float, digits: int = 4) -> str:
         return f"{x:.{digits}g}"
     mantissa, exponent = f"{x:.{digits - 1}e}".split("e")
     return f"{mantissa}·10{superscript(int(exponent))}"
+
+
+COMPASS_POINTS = (
+    "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"
+)  # fmt: skip
+
+
+def compass(azimuth_deg: float) -> str:
+    """The nearest of the sixteen compass points to an azimuth, degrees from north through east: "WNW"."""
+    return COMPASS_POINTS[int(round(azimuth_deg % 360.0 / 22.5)) % 16]
