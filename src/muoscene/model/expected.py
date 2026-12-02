@@ -431,7 +431,7 @@ def expected_map(
         },
         attrs={
             "title": "muoscene expected map",
-            "conventions": "muoscene docs/conventions.md, revision 8",
+            "conventions": "muoscene docs/conventions.md, revision 9",
             "muoscene_version": __version__,
             "mulder_version": metadata.version("mulder"),
             "calzone_version": metadata.version("calzone"),
