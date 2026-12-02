@@ -1,0 +1,37 @@
+# Where the scene is, and what is in it. Sizes in metres, densities in g/cm3. Every size is invented.
+#
+# Axes of the scene: x east, from the street into the room; y north, along the wall; z up from the
+# film. The street and the neighbour are to the west, at negative x. There is no ground: the house
+# and the neighbour stand in the air, and nothing below the film matters to it.
+
+site:
+  latitude_deg: 48.0
+  longitude_deg: 45.0
+  altitude_m: 300.0         # of the origin of the scene, above sea level
+
+flux:
+  reference_material: {kind: concrete}  # a scene without a ground names the material of the flux tables
+
+scene:
+  kind: bodies
+  bodies:
+    - kind: structure       # the outer wall, 0.6 m thick, built around a window 1.6 m wide and 1.4 m high
+      name: wall
+      shapes:
+        - {kind: box, lo_m: [-0.3, -9.0, -4.5], hi_m: [0.3, -0.8, 7.5]}   # south of the window
+        - {kind: box, lo_m: [-0.3, 0.8, -4.5], hi_m: [0.3, 7.0, 7.5]}     # north of it
+        - {kind: box, lo_m: [-0.3, -0.8, -4.5], hi_m: [0.3, 0.8, -0.05]}  # under the sill
+        - {kind: box, lo_m: [-0.3, -0.8, 1.35], hi_m: [0.3, 0.8, 7.5]}    # above the window
+      material: {kind: concrete}  # 2.30 g/cm3
+    - kind: structure       # the floor above the room and the roof
+      name: floors
+      shapes:
+        - {kind: box, lo_m: [0.3, -9.0, 2.9], hi_m: [8.3, 7.0, 3.15]}
+        - {kind: box, lo_m: [0.3, -9.0, 7.2], hi_m: [8.3, 7.0, 7.5]}
+      material: {kind: concrete}
+    - kind: structure       # the building across the street, 24 m high, as one block of its mean density
+      name: neighbour
+      shapes:
+        - {kind: box, lo_m: [-30.0, 3.0, -4.5], hi_m: [-14.0, 17.0, 19.5]}
+      material: {kind: concrete}
+      density_g_cm3: 0.45

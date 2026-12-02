@@ -13,6 +13,7 @@ Roadmap task 0.1-12a, 28 November 2026, matplotlib 3.11. Modules `muoscene.viz.m
 | an array on an Axes of one's own | `maps.draw_map(ax, values, grid, ...)` | the same, for a figure composed by hand |
 | flux of a table | `curves.flux_figure(table, responses, opacity_g_cm2=, others=)` | integral flux above each threshold against the zenith angle, and where the table has no number |
 | the numbers of that curve | `curves.flux_curve(table, response, zenith_deg, opacity_g_cm2)` | a `FluxCurve`: the flux, masked where the table has no number, the reason, the angle where it ends |
+| tracks against the model around the normal | `compare.azimuth_figure(profile)` | a panel for each ring of the angle from the normal: tracks with Poisson errors, the model as a stepped line, their ratio under it (roadmap 0.1-16, `docs/notes/compare.md`) |
 | writing a file | `style.save(figure, path)` | PNG at 200 dpi, PDF, SVG, by the suffix |
 | the scene from above | `scene.plan_figure(site, scene, markers)` | the bodies, the walls of a ground, the detectors, their normals and where their cones cross one horizontal plane, north (roadmap 0.1-12) |
 | the scene in section | `scene.section_figure(site, scene, markers)` | the ground with its layers across y, the other bodies and the detectors seen along y, their cones and the part of them below the horizon |
@@ -83,6 +84,7 @@ In numbers (`tests/unit/test_viz_scene.py`, `test_viz_maps.py`): on the section 
 | `examples/open_sky` | `open_sky_<film>_<threshold>GeV.png` (4), `open_sky_flux.png` | a sheet of each film above 1 and 0.2 GeV: counts, opacity and transmission, which are zero and one under the open sky; the flux of the table at 1150.5 m against the zenith angle |
 | `examples/slab` | `slab_<depth>_<threshold>GeV.png` (6), `slab_flux_<altitude>m.png` (3) | a sheet of each film: counts, opacity, transmission; the flux of each table |
 | `examples/canyon_demo` | `canyon_demo_<detector>_<threshold>GeV.png` (12), `canyon_demo_flux_<altitude>m.png` (4) | a sheet of each detector: counts, opacity and transmission without the anomalies, the ratios void / none and decompaction / none; the flux of each table |
+| `examples/window_sill` | `window_sill_sill_0.2GeV.png`, `window_sill_flux.png`; `python run.py` writes `runs/window_sill_compare.png` | a sheet of the film on a grid to a slope of 1.6: counts, opacity, transmission; the flux of the table at 300 m; tracks against the model around the normal |
 | every example | `<name>_scene_plan.png`, `<name>_scene_section.png` | the scene in plan and in section with its detectors and their normals |
 | every example | `<name>_<detector>_view.png`, one a detector | the section and the plan around the detector, with its cone |
 
@@ -117,4 +119,4 @@ The figures in `docs/img` are copies of what `muoscene plan` writes for `canyon_
 
 ## Not here
 
-The report in HTML (roadmap 0.1-12); the 3D scene (0.1-12b); binned tracks (0.1-15) and the ratio of data to model with its errors (0.1-16) — both are drawn by `array_figure`, which takes an array, a mask and status codes; significance per bin (0.1-09). Labels are in English only: the figures go into papers.
+The report in HTML (roadmap 0.1-12); the 3D scene (0.1-12b); binned tracks (0.1-15) and a ratio of data to model bin by bin — both are drawn by `array_figure`, which takes an array, a mask and status codes; the first comparison with tracks is drawn in rings and sectors (`compare.azimuth_figure`, 0.1-16); significance per bin (0.1-09). Labels are in English only: the figures go into papers.

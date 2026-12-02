@@ -1,0 +1,13 @@
+# The detectors, one line each. To move a detector, change its line.
+#   x_m, y_m, z_m   east, north and up from the origin of the site, m
+#   azimuth_deg     of the normal of the film, from true north, clockwise
+#   tilt_deg        of the normal from the vertical: 0 is a horizontal film
+#   exposure_days   length of the exposure (or exposure_start and exposure_end, dates)
+
+detector_types:
+  # scanned wide: tracks up to a slope of 1.6, 58 degrees from the normal
+  film: {kind: emulsion, area_cm2: 120.0, n_films: 6, tan_max: 1.6, efficiency: 0.9}
+
+detectors:
+  # on the sill, 5 cm above it, inside the thickness of the wall
+  - {name: sill, type: film, x_m: 0.1, y_m: 0.0, z_m: 0.0, azimuth_deg: 0.0, tilt_deg: 0.0, exposure_days: 6}

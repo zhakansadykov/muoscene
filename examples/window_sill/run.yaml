@@ -1,0 +1,16 @@
+# window_sill: a film on a window sill; tracks against the model around the normal of the film.
+# Run it from this folder:
+#     muoscene check run.yaml
+#     muoscene plan run.yaml
+#     python run.py
+# The reference of every field: docs/configuration.md of muoscene.
+
+name: window_sill
+include: [site.yaml, detectors.yaml]
+
+thresholds_gev: [0.2]       # kinetic energy a muon needs at the detector to leave a track
+undefined: mask             # bins the reference flux has no number for: mask them, or refuse the run
+seed: 10                    # of the lines of sight on which the run checks itself against Mulder
+grid: {kind: square, tan_max: 1.6, bin_width: 0.05}  # as wide as the cone of the film
+hypotheses:
+  - name: as built          # the scene as built

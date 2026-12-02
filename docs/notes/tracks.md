@@ -81,6 +81,19 @@ print(len(tracks), round(time.perf_counter() - start, 2), "s")  # 1000000 1.2 s
 EOF
 ```
 
+## The efficiency against the angle
+
+Added with roadmap task 0.1-16, 2 December 2026. A scan finds fewer of the tracks the further they lean from the normal of the film. The scanning group corrects for it with a table: for narrow bins of the zenith angle, the ratio of the number of tracks an open sky is expected to give, proportional to cos²θ sin θ, to the number found in a reference exposure. A track is then counted with the weight of its bin.
+
+The program does not take that table, and takes no other in version 0.1:
+
+- it was measured on another detector and in another scan, and the efficiency belongs to the scan: to its microscope, its emulsion and its track selection;
+- it ends at smaller angles than a film scanned wide reaches;
+- it rests on an expected shape of the open sky, which is a part of what a comparison with a model is meant to test;
+- weights make counts that are not Poisson numbers.
+
+The first comparison needs no such table. For a horizontal film the efficiency depends on the angle from the normal alone, and `muoscene.data.compare` gives every ring of that angle its own factor (`docs/notes/compare.md`): the efficiency of a ring cancels, with the exposure. The price is stated there: the dependence on the zenith angle is not compared. Tables of efficiency against the angle, measured for the scan in hand, are for version 0.3; `EmulsionStack.efficiency` stays one number.
+
 ## Not here
 
-Synthetic tracks drawn from an expected map and their files in the format of a scan (`muoscene.synth`, roadmap 0.4; task EZ-05); the reader of FEDRA ROOT and of the output of the processing program of the group, if the group asks for one (0.4); the ratio of data to model, its errors and its normalisation (0.1-16, `muoscene.data.compare`); the efficiency against the angle and the cuts of the scan, which the group has not given; the schema of a `ScanFrame` in a configuration (0.1-11).
+Synthetic tracks drawn from an expected map and their files in the format of a scan (`muoscene.synth`, roadmap 0.4; task EZ-05) — `examples/window_sill` draws its own, a Poisson number in every bin; the reader of FEDRA ROOT and of the output of the processing program of the group, if the group asks for one (0.4); pulls and fits of data to model (`muoscene.data.fit`); the cuts of the scan, which the group has not given; the schema of a `ScanFrame` in a configuration (0.1-11).
