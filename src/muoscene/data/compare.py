@@ -8,7 +8,8 @@ angle from the normal, and each ring is normalised on its own:
 - Angles. The angle from the normal is arctan sqrt(tx² + ty²); for a horizontal film it is the
   zenith angle. The angle in the plane of the film is atan2(ty, tx), from x_d towards y_d,
   counter-clockwise seen from the tip of the normal, 0 to 360 degrees. It is not the azimuth of
-  `docs/conventions.md`, which runs from true north clockwise.
+  `docs/conventions.md`, which runs from true north clockwise (revision 9, "Angles in the frame
+  of a detector").
 - Bins. A bin of the grid belongs to the ring and the sector of its centre, for the tracks and
   for the model alike, so the two are sums over the same bins. Only whole bins with a number
   enter: a bin the model accepts in part — cut by the acceptance circle, by the horizon or by the

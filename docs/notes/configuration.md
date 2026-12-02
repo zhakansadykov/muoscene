@@ -198,4 +198,4 @@ On the Linux VM, with the tables of Mulder compiled: the configuration — `test
 
 ## Not here
 
-The tracks of a detector in the configuration (a file of tracks, its `theta`, its `ScanFrame`, the area and the dates of the scan), the command `compare` and the scene of the window: roadmap 0.1-16, as keys added to a line of `detectors`, nothing renamed; the margin of a scene, if the window needs it. Significance (0.1-09); the wheel and the examples in it (0.1-14); a table of detectors as CSV and the coordinates of a survey (0.2).
+The tracks of a detector in the configuration (a file of tracks, its `theta`, its `ScanFrame`, the area and the dates of the scan), the rings, the step and the rolls of a comparison, and the command `compare`: version 0.4, as keys added to a line of `detectors`, nothing renamed (decided on 2 December 2026; the first comparison, roadmap 0.1-16, is made by functions, `docs/notes/compare.md`); the margin of a scene, if a scene without a ground needs it. Significance (0.1-09); the wheel and the examples in it (0.1-14); a table of detectors as CSV and the coordinates of a survey (0.2).

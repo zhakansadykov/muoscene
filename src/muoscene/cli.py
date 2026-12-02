@@ -45,7 +45,7 @@ LATER = {
     "import-survey": "version 0.2",
     "scene": "version 0.1.1",
     "synth": "version 0.4",
-    "compare": "roadmap task 0.1-16",
+    "compare": "version 0.4",
     "invert": "version 2.0",
 }
 """Commands of later versions, and which brings them (`docs/roadmap.md`)."""
