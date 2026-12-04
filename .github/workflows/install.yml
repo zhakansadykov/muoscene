@@ -66,26 +66,39 @@ jobs:
         env:
           RUN_DIR: ${{ runner.temp }}/Мюоны проба
         run: python -c "import os, pathlib, shutil; d = pathlib.Path(os.environ['RUN_DIR']); d.mkdir(); [shutil.copy(f, d) for f in pathlib.Path('repo/examples/open_sky').glob('*.yaml')]"
+      # the steps below run through scripts/ci_run.py: a failure leaves its exit code and last lines
+      # in a public annotation of the job, where the log itself needs a sign-in; -X faulthandler
+      # prints where Python was if C code ends the process
       - name: muoscene check
         working-directory: ${{ runner.temp }}/Мюоны проба
-        run: python -m muoscene check run.yaml
+        run: python "${{ github.workspace }}/repo/scripts/ci_run.py" python -X faulthandler -m muoscene check run.yaml
       - name: muoscene plan, the first run of a user
         working-directory: ${{ runner.temp }}/Мюоны проба
-        run: python -m muoscene plan run.yaml
+        run: python "${{ github.workspace }}/repo/scripts/ci_run.py" python -X faulthandler -m muoscene plan run.yaml
       - name: A report, a map with numbers, the caches in the home folder
         working-directory: ${{ runner.temp }}/Мюоны проба
-        run: python "${{ github.workspace }}/repo/scripts/check_install_run.py" --home
-      # the home folder of a runner has a Latin name; a cache under Cyrillic letters stands for a
-      # user whose name is written in them
-      - name: muoscene plan, the caches moved under Cyrillic letters
+        run: python "${{ github.workspace }}/repo/scripts/ci_run.py" python "${{ github.workspace }}/repo/scripts/check_install_run.py" --home
+      # a user whose name is written in Cyrillic letters has the caches and the temporary folder
+      # under C:\Users\<name>; the home folder of a runner has a Latin name, so folders named so
+      # inside it stand for them, on the same drive. On Windows, 4 December 2026, Mulder died here
+      # without a message until it was given short names (muoscene/_cpaths.py)
+      - name: The caches and the temporary files under Cyrillic letters in the home folder
+        shell: python
+        run: |
+          import os, pathlib
+          base = pathlib.Path.home() / "Пользователь проба"
+          (base / "temp").mkdir(parents=True)
+          values = {
+              "MUOSCENE_CACHE": base / ".cache" / "muoscene",
+              "MULDER_CACHE": base / ".cache" / "mulder",
+              "TMP": base / "temp",
+              "TEMP": base / "temp",
+          }
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.writelines(f"{name}={value}\n" for name, value in values.items())
+      - name: muoscene plan, under Cyrillic letters
         working-directory: ${{ runner.temp }}/Мюоны проба
-        env:
-          MUOSCENE_CACHE: ${{ runner.temp }}/кэш/muoscene
-          MULDER_CACHE: ${{ runner.temp }}/кэш/mulder
-        run: python -m muoscene plan run.yaml
+        run: python "${{ github.workspace }}/repo/scripts/ci_run.py" python -X faulthandler -m muoscene plan run.yaml
       - name: A second run folder, the caches where they were moved
         working-directory: ${{ runner.temp }}/Мюоны проба
-        env:
-          MUOSCENE_CACHE: ${{ runner.temp }}/кэш/muoscene
-          MULDER_CACHE: ${{ runner.temp }}/кэш/mulder
-        run: python "${{ github.workspace }}/repo/scripts/check_install_run.py" --runs 2
+        run: python "${{ github.workspace }}/repo/scripts/ci_run.py" python "${{ github.workspace }}/repo/scripts/check_install_run.py" --runs 2

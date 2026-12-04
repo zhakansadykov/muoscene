@@ -25,6 +25,7 @@ from dataclasses import dataclass
 import mulder
 import numpy as np
 
+from .. import _cpaths
 from ..geometry.pathtable import PathTable
 from ..geometry.scene import ALTITUDE_MAX_M, Scene
 
@@ -175,6 +176,7 @@ class Site:
         lines = np.ascontiguousarray(np.broadcast_to(self.scene_from_enu(direction), shape)).reshape(-1, 3)
         scene.scan(points, lines)
         points, lines, _ = scene.traced_lines(points, lines)
+        _cpaths.require()
         meter = mulder.Fluxmeter(geometry=scene.mulder, atmosphere=scene.atmosphere)
         meter.mode = "continuous"
         out = np.empty((len(points), energy.size))

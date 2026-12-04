@@ -17,6 +17,8 @@ import datetime
 import mulder
 import numpy as np
 
+from .. import _cpaths
+
 REFERENCE = "GCCLY15"
 """Reference flux of Mulder used by version 0.1.0: Guan et al. (2015), at sea level."""
 CUTOFF_SEARCH_GEV = (1.0e-7, 100.0)
@@ -51,6 +53,7 @@ def iso_date(date) -> str | None:
 
 def fluxmeter(*layers, atmosphere: str, date: str | None = None):
     """A Mulder fluxmeter in continuous mode over the given layers, with the GCCLY15 reference."""
+    _cpaths.require()
     options = {"atmosphere": check_atmosphere(atmosphere)}
     if date is not None:
         options["date"] = iso_date(date)

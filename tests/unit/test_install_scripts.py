@@ -20,6 +20,7 @@ def _load(name):
 
 check_wheel = _load("check_wheel")
 check_install_run = _load("check_install_run")
+ci_run = _load("ci_run")
 
 PACKAGE = ("muoscene/__init__.py", "muoscene/__main__.py", "muoscene/cli.py", "muoscene/py.typed")
 INFO = "muoscene-0.1.0.dist-info/"
@@ -114,3 +115,16 @@ def test_caches_of_a_user_who_has_set_nothing_are_in_the_home_folder(monkeypatch
         "muoscene": cache / "muoscene" / "flux",
         "mulder": cache / "mulder",
     }
+
+
+def test_a_failed_step_leaves_its_last_lines_in_an_annotation(capsys):
+    import sys
+
+    code = "print('first'); print('100% done'); raise SystemExit(3)"
+    assert ci_run.main([sys.executable, "-c", code]) == 1
+    out = capsys.readouterr().out
+    assert out.splitlines()[:2] == ["first", "100% done"]
+    assert out.splitlines()[-1] == "::error title=exit code 3::first%0A100%25 done"
+    assert ci_run.main([sys.executable, "-c", "print('fine')"]) == 0
+    assert "::error" not in capsys.readouterr().out
+    assert ci_run.main([]) == 2

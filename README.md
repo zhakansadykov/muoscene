@@ -23,6 +23,8 @@ python -m pip install https://github.com/zhakansadykov/muoscene/archive/refs/hea
 
 ## Install (development)
 
+On Windows, before cloning: `git config --global core.autocrlf false`. With CRLF line ends the format check and the comparisons of text files fail; `tests.yml` sets the same.
+
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"

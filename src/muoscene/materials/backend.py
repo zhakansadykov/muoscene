@@ -18,6 +18,7 @@ from functools import cache
 import mulder
 import mulder.materials as mm
 
+from .. import _cpaths
 from .composition import Material, Mixture
 
 PREFIX = "ms"
@@ -81,6 +82,7 @@ def mulder_density_kg_m3(material: Material | Mixture) -> float:
 
 @cache
 def _compile(name: str):
+    _cpaths.require()
     return mulder.Physics().compile(name)
 
 

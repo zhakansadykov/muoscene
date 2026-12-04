@@ -104,6 +104,8 @@ The first run of a scene builds tables that later runs read. They are kept outsi
 
 After the example they hold 0.8 MB and 12 MB. Both folders can be deleted at any time: the next run builds them again in about a minute. On macOS and Linux a folder whose name begins with a dot is hidden in the file manager. Where the variable `XDG_CACHE_HOME` is set, as on some Linux systems, the cache of muoscene is in `$XDG_CACHE_HOME/muoscene`; the cache of Mulder does not follow that variable. The commands of this page write nowhere else.
 
+On Windows, where the name of the user, and so the home folder, is written in letters other than Latin, muoscene gives Mulder the short names that Windows keeps for these folders and for the temporary folder, such as `C:\Users\9A51~1\.cache\mulder`: they name the same folders. Nothing has to be done for it.
+
 ## 6. Updating and removing
 
 To update, remove muoscene and install it again:
@@ -121,8 +123,17 @@ Two commands are needed until release 0.1.0: the number of the version does not 
 - **`error: externally-managed-environment`.** This Python is kept by the system, as on Linux: make the folder `~/muoscene-env` as in step 1, under Linux, and use its Python.
 - **A long error during step 2 that mentions a compiler or `Failed building wheel`.** The Python is older than 3.12 or newer than 3.14: install 3.14.
 - **`No module named muoscene`.** Step 2 was given to one Python and this command to another: begin both the same way, `py -m` or `python3 -m`.
+- **`muoscene plan` refuses with `Mulder cannot open files under …`.** The home folder has letters other than Latin, and this drive of Windows keeps no short names for it. Make two folders named in Latin letters and give them to Mulder, in cmd:
+
+  ```
+  mkdir C:\muoscene\tmp
+  setx MULDER_CACHE C:\muoscene\cache
+  setx TMP C:\muoscene\tmp
+  ```
+
+  then close the terminal and open a new one.
 - **`muoscene plan` stops with an error.** Run it again with `--debug` at the end and send what the terminal shows, with `log.txt` of the run folder if there is one, to <https://github.com/zhakansadykov/muoscene/issues>.
 
 ## What is checked, and what is not
 
-On every change of the program, `.github/workflows/install.yml` builds the package, installs it with `pip` into a fresh Python 3.14 on Windows (x64), macOS (Apple silicon) and Ubuntu, runs `muoscene check` and `muoscene plan` on a copy of `open_sky` in a folder with Cyrillic letters and a space in its name, and requires a report, a map with numbers and the caches in the places of step 5; a second run moves the caches under a folder with Cyrillic letters. Intel Macs and Windows on ARM have every package ready-made, but no run of that job. The installer of Python, the command `py` and the unpacking of the archive are not run there either: they are checked by a person who follows this page. Why the page is as it is: [Installation, decisions](notes/install.md).
+On every change of the program, `.github/workflows/install.yml` builds the package, installs it with `pip` into a fresh Python 3.14 on Windows (x64), macOS (Apple silicon) and Ubuntu, runs `muoscene check` and `muoscene plan` on a copy of `open_sky` in a folder with Cyrillic letters and a space in its name, and requires a report, a map with numbers and the caches in the places of step 5; a second run moves the caches and the temporary files into a folder named in Cyrillic letters inside the home folder, as for a user whose name is written so. Intel Macs and Windows on ARM have every package ready-made, but no run of that job. The installer of Python, the command `py` and the unpacking of the archive are not run there either: they are checked by a person who follows this page. Why the page is as it is: [Installation, decisions](notes/install.md).
