@@ -3,6 +3,8 @@ theme:
   name: material
 nav:
   - Home: index.md
+  - Installation: install.md
+  - Установка: install.ru.md
   - Conventions: conventions.md
   - Roadmap: roadmap.md
   - Headline numbers: numbers.md
@@ -20,3 +22,4 @@ nav:
   - Configuration and commands: notes/configuration.md
   - Report: notes/report.md
   - Comparison with tracks: notes/compare.md
+  - Installation, decisions: notes/install.md

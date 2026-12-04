@@ -1,6 +1,8 @@
 name: upstream
 # The newest Mulder and Calzone allowed by pyproject.toml, without the pins of constraints.txt.
 # A failure here means a release changed the frozen numbers: read tests/regression/README.md.
+# Windows since 3 December 2026 (roadmap 0.1-14): a user who follows docs/install.md installs these
+# versions, and tests.yml runs Windows with the pins only.
 on:
   schedule:
     - cron: "17 3 * * 1"
@@ -12,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     # the tests and then the validation tests, which take 81 s on the Linux VM and 5 to 7 times that on
     # macOS: about 20 minutes there; 45 stops a job that hangs instead of the six hours of GitHub

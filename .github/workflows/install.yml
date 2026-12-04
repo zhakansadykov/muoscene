@@ -1,0 +1,91 @@
+name: install
+# What a user gets (roadmap 0.1-14, docs/install.md): the wheel is built once, installed with pip
+# into a Python that has nothing else, and `muoscene plan` runs on a copy of examples/open_sky.
+# Mulder and Calzone are not pinned here, unlike in tests.yml: a user installs the newest that
+# pyproject.toml allows, and this job has to see what that user sees.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: install-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  wheel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install build
+      - run: python -m build
+      # the package and its metadata only: no tests, examples, documents, paper or data
+      - run: python scripts/check_wheel.py dist/*.whl
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+  install:
+    needs: wheel
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    # two first runs of `muoscene plan`, 55 s each on the Linux VM, and macOS runs several times
+    # slower (pyproject.toml); 20 minutes stop a job that hangs
+    timeout-minutes: 20
+    steps:
+      # the example and the checking script only: the package comes from the wheel
+      - uses: actions/checkout@v6
+        with:
+          path: repo
+          sparse-checkout: |
+            examples/open_sky
+            scripts
+      # the version that python.org offers a new user in December 2026; tests.yml runs 3.12 to 3.14
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - name: Install the wheel
+        shell: bash
+        run: python -m pip install dist/*.whl
+      - run: python -m pip list
+      # a folder with Cyrillic letters and a space in its name, as a user of the group may have;
+      # the steps below use the default shell of each system: on Windows it sets no HOME, as for a user
+      - name: A copy of the example in an empty folder
+        env:
+          RUN_DIR: ${{ runner.temp }}/Мюоны проба
+        run: python -c "import os, pathlib, shutil; d = pathlib.Path(os.environ['RUN_DIR']); d.mkdir(); [shutil.copy(f, d) for f in pathlib.Path('repo/examples/open_sky').glob('*.yaml')]"
+      - name: muoscene check
+        working-directory: ${{ runner.temp }}/Мюоны проба
+        run: python -m muoscene check run.yaml
+      - name: muoscene plan, the first run of a user
+        working-directory: ${{ runner.temp }}/Мюоны проба
+        run: python -m muoscene plan run.yaml
+      - name: A report, a map with numbers, the caches in the home folder
+        working-directory: ${{ runner.temp }}/Мюоны проба
+        run: python "${{ github.workspace }}/repo/scripts/check_install_run.py" --home
+      # the home folder of a runner has a Latin name; a cache under Cyrillic letters stands for a
+      # user whose name is written in them
+      - name: muoscene plan, the caches moved under Cyrillic letters
+        working-directory: ${{ runner.temp }}/Мюоны проба
+        env:
+          MUOSCENE_CACHE: ${{ runner.temp }}/кэш/muoscene
+          MULDER_CACHE: ${{ runner.temp }}/кэш/mulder
+        run: python -m muoscene plan run.yaml
+      - name: A second run folder, the caches where they were moved
+        working-directory: ${{ runner.temp }}/Мюоны проба
+        env:
+          MUOSCENE_CACHE: ${{ runner.temp }}/кэш/muoscene
+          MULDER_CACHE: ${{ runner.temp }}/кэш/mulder
+        run: python "${{ github.workspace }}/repo/scripts/check_install_run.py" --runs 2

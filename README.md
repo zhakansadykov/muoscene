@@ -1,6 +1,7 @@
 # muoscene
 
 [![tests](https://github.com/zhakansadykov/muoscene/actions/workflows/tests.yml/badge.svg)](https://github.com/zhakansadykov/muoscene/actions/workflows/tests.yml)
+[![install](https://github.com/zhakansadykov/muoscene/actions/workflows/install.yml/badge.svg)](https://github.com/zhakansadykov/muoscene/actions/workflows/install.yml)
 
 **Muography scene** — plan and check absorption muography of engineering-scale objects.
 
@@ -11,6 +12,14 @@ Geometry navigation and muon physics are not reimplemented: scenes are built wit
 > Status: pre-alpha (0.0.1.dev0). Materials, flux tables, scenes, the site frame, the first detector — an emulsion stack — and the forward model, which gives expected counts per bin for density hypotheses and checks itself against Mulder in every run, are implemented (`muoscene.materials`, `muoscene.flux`, `muoscene.geometry`, `muoscene.site`, `muoscene.detectors`, `muoscene.transport`, `muoscene.model`); a run is described by YAML files — the site and the scene, the detectors one line each, what is computed — and two commands use them: `muoscene check run.yaml` says what it read and where every detector stands, `muoscene plan run.yaml` writes a run folder with the maps, their figures — counts, opacity, transmission, the ratio of two hypotheses, the flux of a table against the zenith angle — a report and everything needed to make the run again (`docs/configuration.md`, `docs/notes/configuration.md`, `docs/notes/figures.md`). Four examples — a synthetic canyon with detectors in niches and on its walls, the open sky, a uniform slab and a film on a window sill — are such folders (`examples/`). The tracks of a scanned emulsion detector are read from the text output of FEDRA, binned on the grid of the model with its cuts and drawn (`muoscene.io.tracks`, `muoscene.data`, `docs/formats.md`, `docs/notes/tracks.md`), and compared with an expected map around the normal of the film, ring by ring, with the roll of the film as a parameter (`muoscene.data.compare`, `examples/window_sill`, `docs/notes/compare.md`). `muoscene plan` ends by naming `report.html`, one file that opens in a browser: the scene in plan and in section with the detectors and their normals, and for every detector a drawing of it with its cone, where it is, where it looks, what it looks through and what it is expected to see (`docs/notes/report.md`); `muoscene check --draw` draws the scene before any flux. Significance and the comparison of tracks with the model are not yet. Roadmap — `docs/roadmap.md`; numbers and their conditions — `docs/numbers.md`.
 
 ![What examples/canyon_demo writes for one detector above 1 GeV: expected tracks, opacity, transmission and how a void and a decompaction change the counts, on the slopes of the detector seen from the sky](docs/img/canyon_demo_L12n_1GeV.png)
+
+## Install
+
+[docs/install.md](docs/install.md) is written for a user who has never used Python: installing Python, one command, the first run, where the results and the caches are. In Russian: [docs/install.ru.md](docs/install.ru.md). In short, with Python 3.12 to 3.14 on Windows, macOS or Linux:
+
+```bash
+python -m pip install https://github.com/zhakansadykov/muoscene/archive/refs/heads/main.zip
+```
 
 ## Install (development)
 
