@@ -14,7 +14,9 @@ muoscene works with Python 3.12, 3.13 and 3.14.
 py --version
 ```
 
-The answer is a line such as `Python 3.14.2`. If the terminal answers that `py` is not found, close it and open a new one: a terminal opened before Python was installed does not see it. If the answer names a version newer than 3.14, type `py install 3.14` once, and then `py -V:3.14` in place of `py` in every command below.
+The answer is a line such as `Python 3.14.2`. If the terminal answers that `py` is not found, close it and open a new one: a terminal opened before Python was installed does not see it. If the answer names a version newer than 3.14, install 3.14 beside it — with the install manager by typing `py install 3.14` once — and type `py -3.14` in place of `py` in every command below.
+
+If Python 3.12, 3.13 or 3.14 was installed earlier with the older installer of python.org, nothing has to be installed: that installer brings the command `py` too, and `py --version` answers the same way.
 
 **macOS.** Open <https://www.python.org/downloads/>, download the macOS installer of Python 3.14 and run it. Then open a new Terminal window and type
 
@@ -47,7 +49,7 @@ On macOS, and on Linux with the change named above:
 python3 -m pip install https://github.com/zhakansadykov/muoscene/archive/refs/heads/main.zip
 ```
 
-The command downloads muoscene and what it is built on — Mulder, Calzone, NumPy and about two dozen other packages — and takes a few minutes. Its last line begins with `Successfully installed`. To check, type
+The command downloads muoscene and what it is built on — Mulder, Calzone, NumPy and about two dozen other packages — and takes a few minutes. Its last line begins with `Successfully installed`. If `pip` then adds a line `[notice] A new release of pip is available`, it can be left as it is: muoscene does not need a newer `pip`. To check, type
 
 ```
 py -m muoscene --version
@@ -73,11 +75,13 @@ The last line begins with `check passed`. Then compute:
 py -m muoscene plan run.yaml
 ```
 
-On macOS and Linux both commands begin with `python3 -m muoscene`. The first run stops for about a minute, on some computers for several, at the line `Computing; the first run builds the flux tables and compiles Mulder's tables.` — the program is working. Later runs take seconds. The last line names the report:
+On macOS and Linux both commands begin with `python3 -m muoscene`. The first run stops for one to five minutes at the line `Computing; the first run builds the flux tables and compiles Mulder's tables.` — the program is working: on Windows it took 1 min 40 s in the checks of the program and almost 5 min on a laptop. Later runs take seconds. The last line names the report:
 
 ```
 Open the report: C:\Users\name\Documents\open_sky\runs\20270115-101500_open_sky_bcb644ad\report.html
 ```
+
+The example computes two maps, of muons above 1 GeV and above 0.2 GeV, and the second has no numbers: lines such as `flat       0 of 1324 accepted bins have a number; without: 1324 below the cut-off of the reference flux` are expected. The flux this version takes at the site is the flux at sea level carried up to the site, and it holds no muons below a few tenths of a GeV — 0.284 GeV at 1150 m; the report says so, and the maps hatch those directions. The map above 1 GeV has a number in every direction of the flat film.
 
 ## 4. Where the results are
 
@@ -136,4 +140,4 @@ Two commands are needed until release 0.1.0: the number of the version does not 
 
 ## What is checked, and what is not
 
-On every change of the program, `.github/workflows/install.yml` builds the package, installs it with `pip` into a fresh Python 3.14 on Windows (x64), macOS (Apple silicon) and Ubuntu, runs `muoscene check` and `muoscene plan` on a copy of `open_sky` in a folder with Cyrillic letters and a space in its name, and requires a report, a map with numbers and the caches in the places of step 5; a second run moves the caches and the temporary files into a folder named in Cyrillic letters inside the home folder, as for a user whose name is written so. Intel Macs and Windows on ARM have every package ready-made, but no run of that job. The installer of Python, the command `py` and the unpacking of the archive are not run there either: they are checked by a person who follows this page. Why the page is as it is: [Installation, decisions](notes/install.md).
+On every change of the program, `.github/workflows/install.yml` builds the package, installs it with `pip` into a fresh Python 3.14 on Windows (x64), macOS (Apple silicon) and Ubuntu, runs `muoscene check` and `muoscene plan` on a copy of `open_sky` in a folder with Cyrillic letters and a space in its name, and requires a report, a map with numbers and the caches in the places of step 5; a second run moves the caches and the temporary files into a folder named in Cyrillic letters inside the home folder, as for a user whose name is written so. Intel Macs and Windows on ARM have every package ready-made, but no run of that job. The installer of Python, the command `py` and the unpacking of the archive are not run there either: they are checked by a person who follows this page. `pip` installs the newest Mulder and Calzone that muoscene allows (on 4 December 2026, Calzone 1.3.1), while the tests of the program run with the versions its reference numbers were made with (Calzone 1.2.2), and weekly with the newest too; on 4 December 2026 the report of `open_sky` on Windows with Calzone 1.3.1 gave the same numbers as Linux with 1.2.2. Why the page is as it is: [Installation, decisions](notes/install.md).

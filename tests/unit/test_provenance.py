@@ -224,3 +224,36 @@ def test_the_command(small_run, flux_cache, tmp_path, capsys, monkeypatch):
     (made,) = (path.parent / "runs").iterdir()
     assert (made / "report.md").is_file() and (made / "maps" / "expected_1GeV.nc").is_file()
     assert np.isfinite(read_map(made / "maps" / "expected_1GeV.nc")["counts"].values).all()
+
+
+class _Installed:
+    """A distribution of muoscene as `importlib.metadata` gives it, with a given `direct_url.json`."""
+
+    version = "0.1.0"
+
+    def __init__(self, direct):
+        self.direct = direct
+
+    def read_text(self, name):
+        return json.dumps(self.direct) if name == "direct_url.json" and self.direct is not None else None
+
+
+@pytest.mark.parametrize(
+    ("direct", "how"),
+    [
+        (
+            {
+                "url": "https://github.com/zhakansadykov/muoscene/archive/refs/heads/main.zip",
+                "archive_info": {},
+            },
+            "from the archive https://github.com/zhakansadykov/muoscene/archive/refs/heads/main.zip",
+        ),
+        ({"url": "file:///home/u/muoscene", "dir_info": {"editable": True}}, "editable, from a clone"),
+        ({"url": "file:///home/u/muoscene", "dir_info": {}}, "from a folder"),
+        (None, "from a package index"),
+    ],
+)
+def test_how_muoscene_was_installed(monkeypatch, direct, how):
+    """`docs/install.md` installs from an archive; on 4 December 2026 a report said "from a folder"."""
+    monkeypatch.setattr(provenance.metadata, "distribution", lambda name: _Installed(direct))
+    assert provenance.installed()["how"] == how

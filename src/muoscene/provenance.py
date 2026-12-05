@@ -134,7 +134,12 @@ def sha256(path) -> str:
 
 
 def installed() -> dict:
-    """How muoscene was installed: from a wheel, as an editable clone, or not at all (a source tree)."""
+    """How muoscene was installed: from an archive, a folder or an index, editable, or not at all.
+
+    `direct_url.json` of the installation says it (PEP 610): `archive_info` for an archive or a
+    wheel given by its address, as `docs/install.md` does; `dir_info` for a folder, editable or not;
+    no file for a package index.
+    """
     source = pathlib.Path(__file__).resolve().parent
     try:
         distribution = metadata.distribution("muoscene")
@@ -143,11 +148,14 @@ def installed() -> dict:
     direct = distribution.read_text("direct_url.json")
     url = json.loads(direct) if direct else {}
     editable = bool(url.get("dir_info", {}).get("editable"))
-    how = (
-        "editable, from a clone"
-        if editable
-        else ("from a wheel or an archive" if not url else "from a folder")
-    )
+    if editable:
+        how = "editable, from a clone"
+    elif "archive_info" in url:
+        how = f"from the archive {url.get('url')}"
+    elif url:
+        how = "from a folder"
+    else:
+        how = "from a package index"
     return {"how": how, "version": distribution.version, "url": url.get("url"), "from": str(source)}
 
 

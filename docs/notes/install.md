@@ -32,6 +32,10 @@ The first run of the job, `install` #1 on 4 December 2026, passed on the three s
 
 Not covered: the geomagnetic field of a date, whose model file Mulder reads with C from its own folder in the Python of the user — under `C:\Users\<name>` for the Python install manager; and files of meshes given to Calzone from a folder named in letters outside ASCII. Neither is used by the examples; both wait for a report of the case or a fix in Mulder.
 
+## The pass on Windows
+
+On 4 December 2026 a member of the project followed the page on Windows from step 2: Python 3.13.17, installed earlier with the older installer of python.org, then `py -m pip install` of the address, `py -m muoscene check` and `plan` on a copy of `open_sky` in a folder with Cyrillic letters in its path. The first run took 287.8 s, against 1 min 40 s on Windows in the job and 55 s on the Linux VM. The report gave 4.770·10⁶ and 1.834·10⁶ tracks above 1 GeV and the same comparisons with Mulder (largest 0.010 % and 0.025 %) as a run on the Linux VM with Calzone 1.2.2 and Python 3.12; that run had Calzone 1.3.1. What the pass changed: step 1 names the older installer and `py -3.14`, which both installers take (`py install` is the install manager's alone); step 2 says the notice of `pip` can be left; step 3 gives the time of the first run as measured and says why the map above 0.2 GeV is empty; "What is checked" says which Calzone a user gets. The report of that run said "from a folder" for an installation from an archive: `muoscene.provenance.installed` now reads `archive_info` and names the archive.
+
 ## What the job does not check
 
 The installer of Python and the command `py`; the download and unpacking of the archive; Intel Macs and Windows on ARM; a home folder with Cyrillic letters as such — the moved caches stand for it. These are checked by people who follow the page: a member of the project for this task, a user of the scanning group before release 0.1.0.
