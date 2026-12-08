@@ -1,6 +1,7 @@
 """Measured open-sky spectra (CAPRICE94, CAPRICE97): data files and bin averaging.
 
-These tests take a fraction of a second and do not use Mulder, so they run in every pass."""
+The tests of the files and of the averaging take a fraction of a second and do not use Mulder, so
+they run in every pass; the comparison with MulderTable at the end is marked `validation`."""
 
 import math
 
@@ -189,3 +190,53 @@ def test_ratio_to_model_divides_the_sum_of_signs_and_its_error():
     assert error[1:] == pytest.approx(s.total_err[1:] / 2.0)
     with pytest.raises(ValueError, match="one model value per bin"):
         open_sky.ratio_to_model(s, model[1:])
+
+
+# Step 3: the measurement against MulderTable. These tests build two tables with Mulder, so they
+# carry the mark `validation`; the numbers behind the band are in docs/notes/reference.md.
+
+P_MIN_GEV_C = 0.7
+"""Lower edge of the bins held to the band: below it the ratio rises steeply from the cut-off."""
+
+BAND = (0.80, 1.15)
+"""Measured mu+ + mu- over the model above P_MIN_GEV_C, both sites, vertical and 9 degrees."""
+
+
+@pytest.fixture(scope="module")
+def comparisons():
+    from tests.validation import make_open_sky_note
+
+    return {name: make_open_sky_note.compare(name) for name in FILES}
+
+
+def _bins(c, zenith, above):
+    """Lower edges and ratios of the bins with a measurement on one side of P_MIN_GEV_C."""
+    s = c.spectrum
+    side = s.p_low_gev_c >= P_MIN_GEV_C if above else s.p_low_gev_c < P_MIN_GEV_C
+    chosen = side & np.isfinite(s.total)
+    return s.p_low_gev_c[chosen], c.ratio[zenith][chosen]
+
+
+@pytest.mark.validation
+@pytest.mark.parametrize("zenith", [0.0, 9.0])
+@pytest.mark.parametrize("name", FILES)
+def test_measured_over_model_lies_in_the_band_above_0_7_gev_c(comparisons, name, zenith):
+    p_low, ratio = _bins(comparisons[name], zenith, above=True)
+    assert len(ratio) >= 17
+    assert np.isfinite(ratio).all(), "the model has a number in every measured bin above 0.7 GeV/c"
+    outside = [
+        (float(p), round(float(r), 3))
+        for p, r in zip(p_low, ratio, strict=True)
+        if not BAND[0] <= r <= BAND[1]
+    ]
+    assert not outside, f"bins (lower edge, ratio) outside {BAND}: {outside}"
+
+
+@pytest.mark.validation
+@pytest.mark.parametrize("name", FILES)
+def test_model_is_above_the_measurement_just_over_its_cut_off(comparisons, name):
+    for zenith in (0.0, 9.0):
+        _, ratio = _bins(comparisons[name], zenith, above=False)
+        defined = ratio[np.isfinite(ratio)]
+        assert len(defined) >= 1
+        assert (defined < 1.0).all()
