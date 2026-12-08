@@ -150,19 +150,70 @@ def bin_average_dphi_dp(
     return integral / (p_high_gev_c - p_low_gev_c)
 
 
+NO_FINITE_VALUE = "the model gave no finite value"
+"""Reason of a bin where the model returned NaN or infinity without refusing."""
+
+
+@dataclass(frozen=True)
+class ModelInBins:
+    """A model flux averaged over the momentum bins of a spectrum.
+
+    values    mean dPhi/dp in every bin, m^-2 s^-1 sr^-1 (GeV/c)^-1; NaN where there is no number
+    defined   True where there is a number
+    reasons   one string per bin: empty where there is a number, otherwise why there is none
+    """
+
+    values: np.ndarray
+    defined: np.ndarray
+    reasons: tuple[str, ...]
+
+
 def model_in_bins(
     dphi_dk: Callable[[np.ndarray], np.ndarray], spectrum: OpenSkySpectrum, n_points: int = 41
-) -> tuple[np.ndarray, np.ndarray]:
-    """Model dPhi/dp averaged over every bin of spectrum, m^-2 s^-1 sr^-1 (GeV/c)^-1.
+) -> ModelInBins:
+    """Model dPhi/dp averaged over every bin of spectrum.
 
-    Returns (values, defined). A bin where dphi_dk raises ValueError (for example, below the
-    cutoff of the flux table) is not defined: its value is NaN and defined is False."""
-    values = np.full(len(spectrum.p_low_gev_c), np.nan)
+    A bin where dphi_dk raises ValueError (a flux table refuses energies below its cut-off that
+    way) has no number, and its reason is the message of the error, so a refusal and a mistake in
+    the model can be told apart. Any other exception is passed on."""
+    n = len(spectrum.p_low_gev_c)
+    values = np.full(n, np.nan)
+    reasons = [""] * n
     for i, (lo, hi) in enumerate(zip(spectrum.p_low_gev_c, spectrum.p_high_gev_c, strict=True)):
         try:
-            values[i] = bin_average_dphi_dp(dphi_dk, float(lo), float(hi), n_points)
-        except ValueError:
-            pass
+            value = bin_average_dphi_dp(dphi_dk, float(lo), float(hi), n_points)
+        except ValueError as error:
+            reasons[i] = f"ValueError: {error}"
+            continue
+        if math.isfinite(value):
+            values[i] = value
+        else:
+            reasons[i] = NO_FINITE_VALUE
     defined = np.isfinite(values)
     defined.setflags(write=False)
-    return _read_only(values), defined
+    return ModelInBins(_read_only(values), defined, tuple(reasons))
+
+
+def table_dphi_dk(table, zenith_deg: float = 0.0) -> Callable[[np.ndarray], np.ndarray]:
+    """dPhi/dK(K) of a muoscene flux table in the open sky at the zenith angle zenith_deg.
+
+    table is a `muoscene.flux.FluxTable` (for example a `MulderTable`); its differential flux is
+    m^-2 s^-1 sr^-1 GeV^-1. Below the cutoff of the table the function raises ValueError."""
+    if not 0.0 <= zenith_deg < 90.0:
+        raise ValueError("zenith_deg must lie in [0, 90)")
+    sin_elevation = math.cos(math.radians(zenith_deg))
+
+    def dphi_dk(kinetic_energy_gev: np.ndarray) -> np.ndarray:
+        return table.differential(kinetic_energy_gev, sin_elevation, 0.0)
+
+    return dphi_dk
+
+
+def ratio_to_model(spectrum: OpenSkySpectrum, model_values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Measured mu+ + mu- over the model in every bin, and its error from the measurement alone.
+
+    NaN where the measurement of either sign or the model is missing."""
+    model_values = np.asarray(model_values, dtype=float)
+    if model_values.shape != spectrum.total.shape:
+        raise ValueError("one model value per bin of the spectrum")
+    return _read_only(spectrum.total / model_values), _read_only(spectrum.total_err / model_values)

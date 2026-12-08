@@ -1,4 +1,6 @@
-"""Measured open-sky spectra (CAPRICE94, CAPRICE97): data files and bin averaging."""
+"""Measured open-sky spectra (CAPRICE94, CAPRICE97): data files and bin averaging.
+
+These tests take a fraction of a second and do not use Mulder, so they run in every pass."""
 
 import math
 
@@ -7,8 +9,6 @@ import pytest
 
 from muoscene.units import MUON_MASS
 from tests.validation import open_sky
-
-pytestmark = pytest.mark.validation
 
 FILES = ("caprice94", "caprice97")
 CAPRICE94 = open_sky.DATA_DIR / "caprice94.csv"
@@ -133,8 +133,59 @@ def test_bin_below_model_cutoff_is_marked_undefined_not_zero():
         return power_law_dphi_dk(2.7)(k)
 
     s = open_sky.read_open_sky(open_sky.DATA_DIR / "caprice94.csv")
-    values, defined = open_sky.model_in_bins(refusing, s)
-    first_defined = int(np.argmax(defined))
-    assert not defined[:first_defined].any() and defined[first_defined:].all()
-    assert np.isnan(values[:first_defined]).all()
+    result = open_sky.model_in_bins(refusing, s)
+    first_defined = int(np.argmax(result.defined))
+    assert not result.defined[:first_defined].any() and result.defined[first_defined:].all()
+    assert np.isnan(result.values[:first_defined]).all()
     assert open_sky.kinetic_energy_gev(s.p_low_gev_c[first_defined]) >= cutoff_gev
+    assert all(r == "ValueError: below the cutoff" for r in result.reasons[:first_defined])
+    assert all(r == "" for r in result.reasons[first_defined:])
+
+
+def test_a_mistake_in_the_model_is_not_taken_for_a_bin_without_a_number():
+    def broken(k):
+        raise TypeError("a mistake")
+
+    with pytest.raises(TypeError, match="a mistake"):
+        open_sky.model_in_bins(broken, open_sky.read_open_sky(CAPRICE94))
+
+
+def test_a_model_that_gives_nan_without_refusing_has_its_own_reason():
+    result = open_sky.model_in_bins(lambda k: np.full_like(k, np.nan), open_sky.read_open_sky(CAPRICE94))
+    assert not result.defined.any()
+    assert set(result.reasons) == {open_sky.NO_FINITE_VALUE}
+
+
+class PowerLawTable:
+    """Stands in for a flux table: dPhi/dK = sin_elevation^2 * p^-2.7 * (K + m) / p above 0.3 GeV."""
+
+    def differential(self, k, sin_elevation, opacity_g_cm2):
+        assert opacity_g_cm2 == 0.0
+        if np.any(np.asarray(k) < 0.3):
+            raise ValueError("below the cut-off of the table")
+        return sin_elevation**2 * power_law_dphi_dk(2.7)(np.asarray(k))
+
+
+def test_table_model_takes_the_sine_of_elevation_from_the_zenith_angle():
+    k = np.array([1.0, 10.0])
+    vertical = open_sky.table_dphi_dk(PowerLawTable(), 0.0)(k)
+    inclined = open_sky.table_dphi_dk(PowerLawTable(), 9.0)(k)
+    assert inclined / vertical == pytest.approx(np.cos(np.radians(9.0)) ** 2)
+
+
+@pytest.mark.parametrize("zenith_deg", [-1.0, 90.0])
+def test_table_model_refuses_a_zenith_angle_outside_0_to_90(zenith_deg):
+    with pytest.raises(ValueError, match="zenith_deg"):
+        open_sky.table_dphi_dk(PowerLawTable(), zenith_deg)
+
+
+def test_ratio_to_model_divides_the_sum_of_signs_and_its_error():
+    s = open_sky.read_open_sky(CAPRICE94)
+    model = np.full(len(s.p_low_gev_c), 2.0)
+    model[0] = np.nan
+    ratio, error = open_sky.ratio_to_model(s, model)
+    assert np.isnan(ratio[0]) and np.isnan(error[0])
+    assert ratio[1:] == pytest.approx(s.total[1:] / 2.0)
+    assert error[1:] == pytest.approx(s.total_err[1:] / 2.0)
+    with pytest.raises(ValueError, match="one model value per bin"):
+        open_sky.ratio_to_model(s, model[1:])
