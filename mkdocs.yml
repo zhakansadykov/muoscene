@@ -22,4 +22,5 @@ nav:
   - Configuration and commands: notes/configuration.md
   - Report: notes/report.md
   - Comparison with tracks: notes/compare.md
+  - Open sky against measurements: notes/reference.md
   - Installation, decisions: notes/install.md
