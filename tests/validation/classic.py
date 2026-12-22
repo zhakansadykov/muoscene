@@ -137,3 +137,74 @@ def classic_integral(
     energy_gev, range_g_cm2 = range_table
     k_top = threshold_gev(opacity_g_cm2, k_exit_gev, energy_gev, range_g_cm2)
     return sin_elevation**2 * histogram_above(spectrum, momentum_gev_c(k_top))
+
+
+# The formula of the group: N. I. Starkov's function Formula, the spectrum at the surface.
+# Below 75° the parametrization of D. Reyna, arXiv:hep-ph/0604145 (2006), eq. (4)-(6):
+#     I = c1 · cos³θ · x^-(c2 + c3·lg x + c4·lg²x + c5·lg³x),  x = E·cosθ / E0,
+# from 75° the form of P. Shukla, S. Sankrith, Int. J. Mod. Phys. A 33 (2018) 1850175, eq. (2), (5):
+#     I = I0 · (E1 + E)^-n · (1 + E/ε)^-1 · D(θ)^-(n-1),  D = √((R/d)²cos²θ + 2R/d + 1) − (R/d)·cosθ,
+# with the constants of the function Formula (I0, E1, ε differ from the article); E is the kinetic
+# energy at the surface, as agreed with N. I. Starkov (December 2026: above 10 GeV energy and
+# momentum coincide). Both give cm⁻² s⁻¹ sr⁻¹ GeV⁻¹; the functions below return m⁻².
+
+GROUP = {
+    "c1": 0.00253,
+    "c2": 0.2455,
+    "c3": 1.288,
+    "c4": -0.2555,
+    "c5": 0.0209,
+    "e0_gev": 1.0,
+    "i0": 6.52,
+    "e1_gev": 23.78,
+    "eps_gev": 2000.0,
+    "n": 3,
+    "r_over_d": 174.0,
+    "zenith_switch_deg": 75.0,
+}
+"""Constants of the function Formula of N. I. Starkov."""
+
+CM2_PER_M2 = 1e4
+E_MAX_GEV = 1e6
+"""Upper end of the integral of the formula; above it the flux is below 1e-12 of that above 2 GeV."""
+
+
+def group_intensity(kinetic_energy_gev, zenith_deg):
+    """Differential flux of the formula of the group at the surface, m⁻² s⁻¹ sr⁻¹ GeV⁻¹.
+
+    Reyna below 75°, Shukla and Sankrith from 75° (with the jump between them that the function
+    has); ValueError for an energy that is not positive or an angle outside [0, 90)."""
+    e = np.asarray(kinetic_energy_gev, dtype=float)
+    theta = np.asarray(zenith_deg, dtype=float)
+    if not np.all(e > 0):
+        raise ValueError("the kinetic energy must be positive")
+    if not np.all((theta >= 0) & (theta < 90)):
+        raise ValueError("the zenith angle must lie in [0, 90)")
+    g = GROUP
+    e, theta = np.broadcast_arrays(e, theta)
+    c = np.cos(np.radians(theta))
+    x = e / g["e0_gev"] * c
+    lg = np.log10(x)
+    reyna = g["c1"] * c**3 * x ** -(g["c2"] + g["c3"] * lg + g["c4"] * lg**2 + g["c5"] * lg**3)
+    r = g["r_over_d"]
+    d = np.sqrt(r * r * c * c + 2 * r + 1) - r * c
+    n = g["n"]
+    shukla = g["i0"] * (g["e1_gev"] + e) ** -n / (1 + e / g["eps_gev"]) * d ** -(n - 1)
+    out = np.where(theta < g["zenith_switch_deg"], reyna, shukla) * CM2_PER_M2
+    return float(out) if out.ndim == 0 else out
+
+
+def group_integral(
+    zenith_deg: float, opacity_g_cm2: float, k_exit_gev: float, range_table, n_points: int = 4001
+) -> float:
+    """The formula of the group integrated above the threshold at the surface, m⁻² s⁻¹ sr⁻¹.
+
+    The threshold K as in classic_integral; the integral of group_intensity over the kinetic energy
+    from K to E_MAX_GEV, by trapezoids in ln E. Unlike classic_integral the angle enters through
+    the formula itself, not through cos²θ."""
+    energy_gev, range_g_cm2 = range_table
+    k_top = threshold_gev(opacity_g_cm2, k_exit_gev, energy_gev, range_g_cm2)
+    ln_e = np.linspace(math.log(k_top), math.log(E_MAX_GEV), n_points)
+    e = np.exp(ln_e)
+    y = group_intensity(e, zenith_deg) * e
+    return float(np.sum(0.5 * (y[1:] + y[:-1]) * np.diff(ln_e)))

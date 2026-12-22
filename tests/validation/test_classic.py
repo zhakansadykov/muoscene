@@ -132,6 +132,48 @@ def test_integral_refuses_a_direction_below_the_horizon(rock, sin_elevation):
         classic.classic_integral(sin_elevation, 1000.0, 1.0, s, rock)
 
 
+def test_formula_of_the_group_below_75_degrees_is_reyna():
+    g = classic.GROUP
+    e, theta = 10.0, 30.0
+    x = e * math.cos(math.radians(theta))
+    lg = math.log10(x)
+    power = g["c2"] + g["c3"] * lg + g["c4"] * lg**2 + g["c5"] * lg**3
+    expected = g["c1"] * math.cos(math.radians(theta)) ** 3 * x**-power * 1e4
+    assert classic.group_intensity(e, theta) == pytest.approx(expected, rel=1e-12)
+
+
+def test_formula_of_the_group_from_75_degrees_is_shukla_and_sankrith():
+    g = classic.GROUP
+    e, theta = 10.0, 80.0
+    c, r = math.cos(math.radians(theta)), g["r_over_d"]
+    d = math.sqrt(r * r * c * c + 2 * r + 1) - r * c
+    expected = g["i0"] * (g["e1_gev"] + e) ** -3 / (1 + e / g["eps_gev"]) * d**-2 * 1e4
+    assert classic.group_intensity(e, theta) == pytest.approx(expected, rel=1e-12)
+    assert classic.group_intensity(e, 75.0) / classic.group_intensity(e, 74.999) == pytest.approx(
+        0.558, abs=0.001
+    )
+
+
+@pytest.mark.parametrize(("e", "theta"), [(0.0, 0.0), (-1.0, 30.0), (10.0, 90.0), (10.0, -1.0)])
+def test_formula_of_the_group_refuses_what_it_does_not_hold(e, theta):
+    with pytest.raises(ValueError):
+        classic.group_intensity(e, theta)
+
+
+@pytest.mark.parametrize("theta", [0.0, 45.0, 75.0, 80.0])
+def test_integral_of_the_formula_agrees_with_quad(rock, theta):
+    integrate = pytest.importorskip("scipy.integrate")
+    k = classic.threshold_gev(2000.0, 1.0, *rock)
+    expected, _ = integrate.quad(
+        lambda e: classic.group_intensity(e, theta),
+        k,
+        classic.E_MAX_GEV,
+        limit=500,
+        points=[10 * k, 100 * k, 1e4],
+    )
+    assert classic.group_integral(theta, 2000.0, 1.0, rock) == pytest.approx(expected, rel=1e-5)
+
+
 # The classic calculation against MulderTable. These tests build two tables with Mulder, so they
 # carry the mark `validation`; the numbers behind the band are in docs/notes/classic.md.
 

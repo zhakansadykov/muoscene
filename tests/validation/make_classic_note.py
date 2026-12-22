@@ -3,8 +3,9 @@
 For altitudes 0 and 1150 m, zenith angles 0-75°, opacities 1000-20 000 g/cm² of standard rock and
 thresholds of 0.2 and 1 GeV at the detector, the classic integral with CAPRICE94 and CAPRICE97
 (classic.py) against MulderTable(altitude_m, STANDARD_ROCK).integral(EnergyResponse.threshold(k),
-sin_elevation, X). The classic integral does not depend on the altitude, so every spectrum meets
-the model at both altitudes. A separate table gives the share of the open-sky flux above the
+sin_elevation, X), and the formula of the group integrated above the same threshold
+(classic.group_integral). The classic integrals do not depend on the altitude, so every one of them
+meets the model at both altitudes. A separate table gives the share of the open-sky flux above the
 threshold that lies above the last bin of the measurement, 120 GeV/c, by the model.
 
 Run from the root of the repository:
@@ -31,6 +32,8 @@ OPACITIES_G_CM2 = (1000.0, 2000.0, 5400.0, 10000.0, 20000.0)
 THRESHOLDS_GEV = (0.2, 1.0)
 SPECTRA = ("caprice94", "caprice97")
 MAIN_SPECTRUM = "caprice94"
+GROUP = "formula of the group"
+"""The second classic method: the function Formula of N. I. Starkov integrated above the threshold."""
 
 
 @dataclass(frozen=True)
@@ -74,6 +77,11 @@ def compute() -> Grid:
                     except ValueError as error:
                         values[name, zenith, x, k] = math.nan
                         reasons[name, zenith, x, k] = str(error)
+    for zenith in ZENITHS_DEG:
+        for x in OPACITIES_G_CM2:
+            for k in THRESHOLDS_GEV:
+                values[GROUP, zenith, x, k] = classic.group_integral(zenith, x, k, rock)
+                reasons[GROUP, zenith, x, k] = ""
 
     start = time.perf_counter()
     tables = {altitude: MulderTable(altitude, STANDARD_ROCK) for altitude in ALTITUDES_M}
@@ -112,7 +120,7 @@ def markdown(grid: Grid) -> str:
         for k in THRESHOLDS_GEV:
             kt = grid.k_top_gev[x, k]
             out.append(f"| {x:g} | {k:g} | {kt:.4g} | {classic.momentum_gev_c(kt):.4g} |")
-    for name in SPECTRA:
+    for name in (*SPECTRA, GROUP):
         for altitude in ALTITUDES_M:
             out += ["", f"### Classic with {name} / MulderTable at {altitude:g} m", ""]
             out += [f"| X, g/cm² | k, GeV | {zen} |", rule]
@@ -124,15 +132,18 @@ def markdown(grid: Grid) -> str:
         "",
         "### Values, m⁻² s⁻¹ sr⁻¹",
         "",
-        "| X, g/cm² | k, GeV | zenith | classic 94 | classic 97 | Mulder 0 m | Mulder 1150 m |",
-        "|---|---|---|---|---|---|---|",
+        "| X, g/cm² | k, GeV | zenith | classic 94 | classic 97 | group | Mulder 0 m | Mulder 1150 m |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     for x in OPACITIES_G_CM2:
         for k in THRESHOLDS_GEV:
             for z in ZENITHS_DEG:
                 c94, c97 = grid.classic["caprice94", z, x, k], grid.classic["caprice97", z, x, k]
+                group = grid.classic[GROUP, z, x, k]
                 m0, m1 = grid.mulder[0.0, z, x, k], grid.mulder[1150.0, z, x, k]
-                out.append(f"| {x:g} | {k:g} | {z:g} | {c94:.4g} | {c97:.4g} | {m0:.4g} | {m1:.4g} |")
+                out.append(
+                    f"| {x:g} | {k:g} | {z:g} | {c94:.4g} | {c97:.4g} | {group:.4g} | {m0:.4g} | {m1:.4g} |"
+                )
     for altitude in ALTITUDES_M:
         out += [
             "",
