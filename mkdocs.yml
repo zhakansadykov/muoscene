@@ -23,4 +23,5 @@ nav:
   - Report: notes/report.md
   - Comparison with tracks: notes/compare.md
   - Open sky against measurements: notes/reference.md
+  - Classic against MulderTable: notes/classic.md
   - Installation, decisions: notes/install.md

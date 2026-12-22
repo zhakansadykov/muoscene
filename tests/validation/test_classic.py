@@ -130,3 +130,35 @@ def test_integral_refuses_a_direction_below_the_horizon(rock, sin_elevation):
     s = open_sky.read_open_sky(CAPRICE94)
     with pytest.raises(ValueError, match="sin_elevation"):
         classic.classic_integral(sin_elevation, 1000.0, 1.0, s, rock)
+
+
+# The classic calculation against MulderTable. These tests build two tables with Mulder, so they
+# carry the mark `validation`; the numbers behind the band are in docs/notes/classic.md.
+
+BAND = (0.85, 1.10)
+"""Classic over MulderTable along the vertical under 2000 g/cm² of standard rock, k = 0.2 and 1 GeV."""
+
+
+@pytest.fixture(scope="module")
+def mulder_vertical_2000():
+    from muoscene.flux import EnergyResponse, MulderTable
+    from muoscene.materials import STANDARD_ROCK
+
+    values = {}
+    for altitude in (0.0, 1150.0):
+        table = MulderTable(altitude, STANDARD_ROCK)
+        for k in (0.2, 1.0):
+            values[altitude, k] = float(table.integral(EnergyResponse.threshold(k), 1.0, 2000.0))
+    return values
+
+
+@pytest.mark.validation
+@pytest.mark.parametrize("altitude", [0.0, 1150.0])
+@pytest.mark.parametrize("name", ["caprice94", "caprice97"])
+def test_classic_over_mulder_along_the_vertical_under_2000_g_cm2_lies_in_the_band(
+    rock, mulder_vertical_2000, name, altitude
+):
+    spectrum = open_sky.read_open_sky(open_sky.DATA_DIR / f"{name}.csv")
+    for k in (0.2, 1.0):
+        ratio = classic.classic_integral(1.0, 2000.0, k, spectrum, rock) / mulder_vertical_2000[altitude, k]
+        assert BAND[0] <= ratio <= BAND[1], f"{name} at {altitude:g} m, k = {k:g} GeV: {ratio:.3f}"
