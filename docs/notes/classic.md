@@ -12,7 +12,7 @@ The functions are in `tests/validation/classic.py`, the range tables in `tests/v
 
 ## Result
 
-Along the vertical the two calculations agree at sea level within −4 % to +1 % up to 5400 g/cm² of standard rock; the classic one falls to 0.79 at 20 000 g/cm², of which 13-14 % is the flux above 120 GeV/c that the measured spectrum does not have. Away from the vertical the classic calculation is too low, the more so the larger the zenith angle and the opacity: at sea level 0.77-0.93 at 30°, 0.42-0.84 at 45-56° and 0.19-0.64 at 75° up to 5400 g/cm², and down to 0.06 at 75° under 20 000 g/cm². The cause is cos²θ: under rock the flux falls with the zenith angle far slower than that. Taking the sea-level spectrum at 1150 m, as the group does, lowers the classic calculation by another 11-13 % at 1000 g/cm² and 2 % at 20 000 g/cm².
+Along the vertical the two calculations agree at sea level within −4 % to +1 % up to 5400 g/cm² of standard rock; the classic one falls to 0.79 at 20 000 g/cm², of which 13-14 % is the flux above 120 GeV/c that the measured spectrum does not have. Away from the vertical the classic calculation is too low, the more so the larger the zenith angle and the opacity: at sea level 0.77-0.93 at 30°, 0.42-0.84 at 45-56° and 0.19-0.64 at 75° up to 5400 g/cm², and down to 0.06 at 75° under 20 000 g/cm². The cause is cos²θ: under rock the flux falls with the zenith angle far slower than that. Taking the sea-level spectrum at 1150 m, as the group does, lowers the classic calculation by another 11-13 % at 1000 g/cm² and 2 % at 20 000 g/cm². The formula of the group, the second classic method, takes the angle into the spectrum itself and stays within 0.87-1.27 of MulderTable at sea level and 0.83-1.07 at 1150 m below 75°; from 75°, where its other branch takes over, it is 0.66-0.83.
 
 ## The two calculations
 
@@ -143,11 +143,51 @@ Open-sky flux above 120 GeV/c, share of the open-sky flux above the threshold K 
 | 20000 | 0.2 | 0.132 | 0.137 | 0.147 | 0.159 | 0.177 | 0.216 |
 | 20000 | 1 | 0.138 | 0.144 | 0.153 | 0.166 | 0.184 | 0.224 |
 
+## The formula of the group
+
+The second classic method is the function Formula of N. I. Starkov (`classic.group_intensity`): below 75° the parametrization of D. Reyna, arXiv:hep-ph/0604145 (2006), I = c₁·cos³θ·x^−(c₂ + c₃ lg x + c₄ lg²x + c₅ lg³x) with x = E·cosθ; from 75° the form of P. Shukla and S. Sankrith, Int. J. Mod. Phys. A 33 (2018) 1850175, I = I₀·(E₁ + E)^−n·(1 + E/ε)^−1·D(θ)^−(n−1), with I₀ = 6.52, E₁ = 23.78 GeV, ε = 2000 GeV, n = 3, R/d = 174 as in the function (the article has other values of the first three). E is the kinetic energy at the surface, as agreed with N. I. Starkov in December 2026: above 10 GeV energy and momentum coincide. `classic.group_integral` integrates it from the threshold K of the table above to 10⁶ GeV, by trapezoids in ln E (within 10⁻⁵ of `scipy.integrate.quad`). The angle enters through the formula, not through cos²θ. Against 121 values of the function Formula itself (1-2000 GeV, 0-89°) the formula here agrees within 7·10⁻⁵: the function takes π as 3.1416. This check was made outside the repository.
+
+Formula of the group over MulderTable:
+
+**MulderTable at 0 m**
+
+| X, g/cm² | k, GeV | 0° | 30° | 45° | 56° | 65° | 75° |
+|---|---|---|---|---|---|---|---|
+| 1000 | 0.2 | 1.193 | 1.201 | 1.220 | 1.245 | 1.272 | 0.801 |
+| 1000 | 1 | 1.167 | 1.173 | 1.189 | 1.216 | 1.251 | 0.804 |
+| 2000 | 0.2 | 1.142 | 1.143 | 1.154 | 1.179 | 1.216 | 0.808 |
+| 2000 | 1 | 1.124 | 1.121 | 1.128 | 1.149 | 1.184 | 0.810 |
+| 5400 | 0.2 | 1.069 | 1.051 | 1.034 | 1.030 | 1.042 | 0.820 |
+| 5400 | 1 | 1.065 | 1.044 | 1.026 | 1.018 | 1.027 | 0.821 |
+| 10000 | 0.2 | 1.045 | 1.015 | 0.982 | 0.956 | 0.942 | 0.825 |
+| 10000 | 1 | 1.044 | 1.013 | 0.979 | 0.952 | 0.936 | 0.825 |
+| 20000 | 0.2 | 1.047 | 1.005 | 0.955 | 0.908 | 0.868 | 0.822 |
+| 20000 | 1 | 1.047 | 1.005 | 0.954 | 0.907 | 0.867 | 0.822 |
+
+**MulderTable at 1150 m**
+
+| X, g/cm² | k, GeV | 0° | 30° | 45° | 56° | 65° | 75° |
+|---|---|---|---|---|---|---|---|
+| 1000 | 0.2 | 1.040 | 1.041 | 1.047 | 1.059 | 1.071 | 0.660 |
+| 1000 | 1 | 1.037 | 1.035 | 1.040 | 1.053 | 1.072 | 0.676 |
+| 2000 | 0.2 | 1.032 | 1.025 | 1.026 | 1.037 | 1.057 | 0.690 |
+| 2000 | 1 | 1.026 | 1.016 | 1.013 | 1.021 | 1.040 | 0.699 |
+| 5400 | 0.2 | 1.011 | 0.988 | 0.965 | 0.951 | 0.950 | 0.734 |
+| 5400 | 1 | 1.010 | 0.985 | 0.960 | 0.944 | 0.940 | 0.737 |
+| 10000 | 0.2 | 1.009 | 0.976 | 0.938 | 0.907 | 0.884 | 0.759 |
+| 10000 | 1 | 1.009 | 0.976 | 0.937 | 0.904 | 0.880 | 0.761 |
+| 20000 | 0.2 | 1.026 | 0.983 | 0.930 | 0.880 | 0.835 | 0.778 |
+| 20000 | 1 | 1.027 | 0.983 | 0.930 | 0.879 | 0.834 | 0.779 |
+
+- **Below 75° the formula follows the angle.** At sea level it is 0.87-1.27 of MulderTable at 0-65° on the whole grid, against 0.14-1.01 for CAPRICE94 with cos²θ; at 1150 m 0.83-1.07. In the Reyna form the inclined spectrum is the vertical one at E·cosθ times cos³θ, which flattens the angular dependence at high energies as the full calculation does, though not quite as much: at 20 000 g/cm² the ratio falls from 1.05 at 0° to 0.87 at 65°.
+- **Along the vertical the formula is above the reference at sea level**, by 17-19 % under 1000 g/cm², 12-14 % under 2000 and 4-7 % from 5400 g/cm² on; it is a fit to measurements at sea level, as GCCLY15 is. At 1150 m, where MulderTable is higher, the two agree within 1-4 % along the vertical: the formula at sea level happens to match the full calculation at the altitude of a site, at these thresholds.
+- **At 75° the other branch takes over**, and the ratio drops: 0.80-0.83 at 0 m, 0.66-0.78 at 1150 m. The two branches of the function do not meet at 75°: the integral of the branch from 75° over that of the branch below it, at the same angle, is 0.63-0.66 under 1000-2000 g/cm² and 0.99 under 20 000 g/cm². The jump is kept as the function has it.
+- **Kinetic energy or momentum.** Taking the momentum of the threshold instead of its kinetic energy would lower the integral along the vertical by 3.4 % under 1000 g/cm², 2.6 % under 2000, 1.4 % under 5400 and 0.4 % under 20 000 g/cm² (0.8 % and less at 80°).
+
 ## The band of the test
 
 `test_classic_over_mulder_along_the_vertical_under_2000_g_cm2_lies_in_the_band` holds the ratio along the vertical under 2000 g/cm², for both spectra, both altitudes and both thresholds, to 0.85-1.10. The eight values are 0.870-1.069: CAPRICE94 0.963 and 0.966 at 0 m, 0.870 and 0.882 at 1150 m; CAPRICE97 1.069 and 1.060 at 0 m, 0.965 and 0.968 at 1150 m. Along the vertical cos²θ is 1 and the last bin cuts 0.4 % of the flux, so what is left is the spectrum and the altitude: the spectra lie within −16 % to +4 % of the reference per bin above 2 GeV/c (`docs/notes/reference.md`), and 1150 m raises the model by 11 % at this opacity. The band is the spread of the eight values widened by 0.02 below and 0.03 above; it fails on a change of the range table, of the threshold or of the integral that moves a value at its edge by more than 2-3 %.
 
 ## Not here
 
-- The formula of the group (Reyna below 75°, Shukla and Sankrith from 75°) as the second classic method: a separate step of this task.
 - Energy-loss straggling and the angular spread of the muons in the rock, and the geometry of a real site: the comparison is on slabs. The comparison with the scene of the bridge stays outside the repository.

@@ -140,9 +140,9 @@ def classic_integral(
 
 
 # The formula of the group: N. I. Starkov's function Formula, the spectrum at the surface.
-# Below 75° the parametrization of D. Reyna, arXiv:hep-ph/0604145 (2006), eq. (4)-(6):
+# Below 75° the parametrization of D. Reyna, arXiv:hep-ph/0604145 (2006):
 #     I = c1 · cos³θ · x^-(c2 + c3·lg x + c4·lg²x + c5·lg³x),  x = E·cosθ / E0,
-# from 75° the form of P. Shukla, S. Sankrith, Int. J. Mod. Phys. A 33 (2018) 1850175, eq. (2), (5):
+# from 75° the form of P. Shukla, S. Sankrith, Int. J. Mod. Phys. A 33 (2018) 1850175:
 #     I = I0 · (E1 + E)^-n · (1 + E/ε)^-1 · D(θ)^-(n-1),  D = √((R/d)²cos²θ + 2R/d + 1) − (R/d)·cosθ,
 # with the constants of the function Formula (I0, E1, ε differ from the article); E is the kinetic
 # energy at the surface, as agreed with N. I. Starkov (December 2026: above 10 GeV energy and
