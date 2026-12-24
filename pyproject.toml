@@ -65,8 +65,10 @@ packages = ["src/muoscene"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["validation: slow comparisons against PUMAS/Mulder and MUTE (deselect with -m 'not validation')"]
-addopts = "-ra --strict-markers -m 'not validation'"
+addopts = "-ra --strict-config --strict-markers -m 'not validation'"
 xfail_strict = true
+# a deprecated call of a library fails here first, not at a user after the next release of that library
+filterwarnings = ["error"]
 # a test that runs this long prints the stacks of its threads and goes on; the CI job stops at its own
 # limit. The longest test takes 42 s on the Linux VM (the discrete transport of the validation tests)
 # and macOS runs 5 to 7 times slower (roadmap 0.1-10b)

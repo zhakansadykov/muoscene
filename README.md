@@ -32,7 +32,7 @@ pre-commit install
 pytest
 ```
 
-Optional extras: `mesh`, `survey`, `viz3d`, `data`, `mceq`, `docs`.
+Optional extras: `mesh`, `survey`, `viz3d`, `data`, `mceq`, `docs`. How to change something here, and what is checked: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Layout
 
