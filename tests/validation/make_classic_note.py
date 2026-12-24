@@ -11,7 +11,8 @@ threshold that lies above the last bin of the measurement, 120 GeV/c, by the mod
 Run from the root of the repository:
     python -m tests.validation.make_classic_note --table classic.md
 
-Without --table the tables are printed. The figure is drawn by examples/paper/fig_classic_vs_mulder.py.
+Without --table the tables are printed. The figures are drawn by
+examples/paper/fig_classic_vs_mulder.py and fig_classic_by_angle.py.
 """
 
 from __future__ import annotations

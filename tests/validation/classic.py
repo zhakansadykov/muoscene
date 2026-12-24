@@ -144,9 +144,11 @@ def classic_integral(
 #     I = c1 · cos³θ · x^-(c2 + c3·lg x + c4·lg²x + c5·lg³x),  x = E·cosθ / E0,
 # from 75° the form of P. Shukla, S. Sankrith, Int. J. Mod. Phys. A 33 (2018) 1850175:
 #     I = I0 · (E1 + E)^-n · (1 + E/ε)^-1 · D(θ)^-(n-1),  D = √((R/d)²cos²θ + 2R/d + 1) − (R/d)·cosθ,
-# with the constants of the function Formula (I0, E1, ε differ from the article); E is the kinetic
-# energy at the surface, as agreed with N. I. Starkov (December 2026: above 10 GeV energy and
-# momentum coincide). Both give cm⁻² s⁻¹ sr⁻¹ GeV⁻¹; the functions below return m⁻².
+# with the constants of the function Formula: E1, ε and n are those of the article, its fit at 75°
+# above 1 GeV, and R/d that of its fit of the zenith angle; I0 is not: the article has the product
+# I0·N, N = (n - 1)·(E1 + Ec)^(n-1), in its place. E is the kinetic energy at the surface; above
+# 10 GeV energy and momentum practically coincide (N. I. Starkov, December 2026). Both give
+# cm⁻² s⁻¹ sr⁻¹ GeV⁻¹; the functions below return m⁻².
 
 GROUP = {
     "c1": 0.00253,
