@@ -24,4 +24,5 @@ nav:
   - Comparison with tracks: notes/compare.md
   - Open sky against measurements: notes/reference.md
   - Classic against MulderTable: notes/classic.md
+  - Independent check on canyon_demo: notes/independent.md
   - Installation, decisions: notes/install.md
